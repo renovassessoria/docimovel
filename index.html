@@ -539,7 +539,7 @@ const TelaAlertas=({alertas,setAlertas,servicos,cn,sb,showToast})=>{
   const salvarRemetentes=async(lista)=>{
     await sb.from("configuracoes").upsert({id:"gmail_remetentes",dados:{lista},updated_at:new Date().toISOString()});
     setRemetentes(lista);
-    showToast("Remetentes salvos!");
+    showToast("Remetentes salvos com sucesso!");
     setModalRem(false);
   };
 
@@ -617,7 +617,7 @@ const TelaAlertas=({alertas,setAlertas,servicos,cn,sb,showToast})=>{
       lido:false,
       diligencia_criada:false
     }).select().single();
-    if(data){setAlertas(prev=>[data,...prev]);showToast("Alerta registrado!");}
+    if(data){setAlertas(prev=>[data,...prev]);showToast("Alerta registrado com sucesso!");}
     else showToast("Erro ao salvar","erro");
   };
 
@@ -1050,7 +1050,7 @@ const AppContent=({session})=>{
     const pay={tipo:form.tipo,nome:form.nome,cpf:form.cpf,rg:form.rg,cnpj:form.cnpj,fantasia:form.fantasia,email:form.email,telefone:form.telefone,whatsapp:form.whatsapp,endereco:form.endereco,cidade:form.cidade,estado:form.estado,cep:form.cep,obs:form.obs,estado_civil:form.estadoCivil||"",profissao:form.profissao||"",naturalidade:form.naturalidade||"",filiacao:form.filiacao||"",data_nascimento:form.dataNascimento||null,cnh:form.cnh||"",conjuge_nome:form.conjugeNome||"",conjuge_cpf:form.conjugeCpf||"",conjuge_rg:form.conjugeRg||"",conjuge_profissao:form.conjugeProfissao||"",conjuge_naturalidade:form.conjugeNaturalidade||"",conjuge_filiacao:form.conjugeFiliacao||"",regime_bens:form.regimeBens||"",data_casamento:form.dataCasamento||null,cartorio_casamento:form.cartorioCasamento||"",casamento_livro:form.casamentoLivro||"",casamento_folha:form.casamentoFolha||"",casamento_matricula:form.matriculaCasamento||null};
     if(form.id){await sb.from("clientes").update(pay).eq("id",form.id);setClientes(prev=>prev.map(c=>c.id===form.id?{...c,...pay,estadoCivil:pay.estado_civil,profissao:pay.profissao,naturalidade:pay.naturalidade,filiacao:pay.filiacao,dataNascimento:pay.data_nascimento,cnh:pay.cnh,conjugeNome:pay.conjuge_nome,conjugeCpf:pay.conjuge_cpf,conjugeRg:pay.conjuge_rg,conjugeProfissao:pay.conjuge_profissao,conjugeNaturalidade:pay.conjuge_naturalidade,conjugeFiliacao:pay.conjuge_filiacao,regimeBens:pay.regime_bens,dataCasamento:pay.data_casamento,cartorioCasamento:pay.cartorio_casamento,casamentoLivro:pay.casamento_livro,casamentoFolha:pay.casamento_folha}:c));}
     else{const{data}=await sb.from("clientes").insert(pay).select().single();if(data)setClientes(prev=>[{...data,estadoCivil:data.estado_civil||"",profissao:data.profissao||"",naturalidade:data.naturalidade||"",filiacao:data.filiacao||"",dataNascimento:data.data_nascimento||"",cnh:data.cnh||"",conjugeNome:data.conjuge_nome||"",conjugeCpf:data.conjuge_cpf||"",conjugeRg:data.conjuge_rg||"",conjugeProfissao:data.conjuge_profissao||"",conjugeNaturalidade:data.conjuge_naturalidade||"",conjugeFiliacao:data.conjuge_filiacao||"",regimeBens:data.regime_bens||"",dataCasamento:data.data_casamento||"",cartorioCasamento:data.cartorio_casamento||"",casamentoLivro:data.casamento_livro||"",casamentoFolha:data.casamento_folha||""},...prev]);}
-    fecharModal("cliente");showToast("Cliente salvo!");regLog("clientes",form.id?"editou":"criou",form.nome,form.id||null);
+    fecharModal("cliente");showToast(form.id?"Cliente atualizado com sucesso!":"Cliente cadastrado com sucesso!");regLog("clientes",form.id?"editou":"criou",form.nome,form.id||null);
   };
 
   const salvarServico=async(form)=>{
@@ -1069,32 +1069,34 @@ const AppContent=({session})=>{
         setServicos(prev=>[novo,...prev]);
       }
     }
-    fecharModal("servico");showToast("Serviço salvo!");regLog("servicos",form.id?"editou":"criou",(form.tipo||"Serviço")+(form.clienteId?" - "+cn(form.clienteId):""),form.id||null);
+    fecharModal("servico");showToast(form.id?"Serviço atualizado com sucesso!":"Serviço cadastrado com sucesso!");regLog("servicos",form.id?"editou":"criou",(form.tipo||"Serviço")+(form.clienteId?" - "+cn(form.clienteId):""),form.id||null);
   };
 
   const salvarRec=async(form)=>{
     const pay={descricao:form.descricao,categoria:form.categoria,valor:Number(form.valor),forma:form.forma,data:form.data,cliente:form.cliente,protocolo:form.protocolo,competencia:form.competencia||(form.data||"").slice(0,7)};
     if(form.id){await sb.from("recebimentos").update(pay).eq("id",form.id);setRecebimentos(prev=>prev.map(r=>r.id===form.id?{...r,...pay}:r));}
     else{const{data}=await sb.from("recebimentos").insert(pay).select().single();if(data)setRecebimentos(prev=>[data,...prev]);}
-    fecharModal("rec");showToast("Recebimento salvo!");regLog("recebimentos",form.id?"editou":"criou",(form.descricao||"Recebimento")+" R$ "+(form.valor||0),form.id||null);
+    fecharModal("rec");showToast(form.id?"Recebimento atualizado com sucesso!":"Recebimento registrado com sucesso!");regLog("recebimentos",form.id?"editou":"criou",(form.descricao||"Recebimento")+" R$ "+(form.valor||0),form.id||null);
   };
 
   const salvarPag=async(form)=>{
     const pay={descricao:form.descricao,categoria:form.categoria,valor:Number(form.valor),forma:form.forma,data:form.data,protocolo:form.protocolo,competencia:form.competencia||(form.data||"").slice(0,7),colaborador_id:form.colaborador_id||null};
     if(form.id){await sb.from("pagamentos").update(pay).eq("id",form.id);setPagamentos(prev=>prev.map(p=>p.id===form.id?{...p,...pay}:p));}
     else{const{data}=await sb.from("pagamentos").insert(pay).select().single();if(data)setPagamentos(prev=>[data,...prev]);}
-    fecharModal("pag");showToast("Pagamento salvo!");regLog("pagamentos",form.id?"editou":"criou",(form.descricao||"Pagamento")+" R$ "+(form.valor||0),form.id||null);
+    fecharModal("pag");showToast(form.id?"Pagamento atualizado com sucesso!":"Pagamento registrado com sucesso!");regLog("pagamentos",form.id?"editou":"criou",(form.descricao||"Pagamento")+" R$ "+(form.valor||0),form.id||null);
   };
 
   const salvarUser=async(form)=>{
     await sb.from("usuarios").update({nome:form.nome,cargo:form.cargo,perfil:form.perfil,ativo:form.ativo}).eq("id",form.id);
     setUsuarios(prev=>prev.map(u=>u.id===form.id?{...u,...form}:u));
-    fecharModal("usuario");showToast("Usuário atualizado!");regLog("usuarios","editou",form.nome,form.id);
+    fecharModal("usuario");showToast("Usuário atualizado com sucesso!");regLog("usuarios","editou",form.nome,form.id);
   };
 
   const atualizarLead=async(id,patch)=>{
-    await sb.from("leads").update(patch).eq("id",id);
+    const{error:errLead}=await sb.from("leads").update(patch).eq("id",id);
+    if(errLead){showToast("Erro ao atualizar lead: "+errLead.message,"erro");return;}
     setLeads(prev=>prev.map(l=>l.id===id?{...l,...patch}:l));
+    showToast("Lead atualizado com sucesso!");
   };
 
   const todasDilig=servicos.flatMap(s=>(s.diligencias||[]).filter(d=>d.status!=="Concluída").map(d=>({...d,protocolo:s.protocolo,clienteNome:cn(s.clienteId),servicoId:s.id,tipo:"diligencia"})));
@@ -1260,8 +1262,8 @@ const AppContent=({session})=>{
         {tela==="judicial"&&<TelaJudicial servicos={servicos} setServicos={setServicos} clientes={clientes} alertas={alertas} cn={cn} irPara={setTela} sb={sb} showToast={showToast} abrirServico={s=>{setServicoAberto(s);setAbaServico("visao");setTela("servicos");}}/>}
         {tela==="andamento"&&!processoAberto&&<TelaAndamento servicos={servicos} cn={cn} diligVenc={diligVenc} diligHoje={diligHoje} abrirProcesso={s=>{setProcessoAberto(s);setAbaProcesso("timeline");}}/>}
         {tela==="andamento"&&processoAberto&&<TelaProcessoDetalhe servico={processoAberto} aba={abaProcesso} setAba={setAbaProcesso} atualizar={p=>atualizarServico(processoAberto.id,p)} voltar={()=>setProcessoAberto(null)} cn={cn}/>}
-        {tela==="financeiro"&&<TelaFinanceiro aba={abaFin} setAba={setAbaFin} recebimentos={recebimentos} pagamentos={pagamentos} setRecebimentos={setRecebimentos} setPagamentos={setPagamentos} totRec={totRec} totPag={totPag} lucro={lucro} dadosMensais={dadosMensais} melhorMes={melhorMes} anoFin={anoFin} setAnoFin={setAnoFin} abrirModal={abrirModal} setReciboData={setReciboData} sb={sb} colaboradores={colaboradores} setColaboradores={setColaboradores} metas={metas} setMetas={setMetas} servicos={servicos} cn={cn} abrirServico={s=>{setServicoAberto(s);setAbaServico("pagamentos");setTela("servicos");}}/>}
-        {tela==="relatorios"&&<TelaRelatorios dadosMensais={dadosMensais} totRec={totRec} totPag={totPag} lucro={lucro} recAno={recAno} melhorMes={melhorMes} anoFin={anoFin} setAnoFin={setAnoFin} recebimentos={recebimentos} pagamentos={pagamentos} servicos={servicos} cn={cn} clientes={clientes} snapshots={snapshots} setSnapshots={setSnapshots} agenda={agenda} sb={sb}/>}
+        {tela==="financeiro"&&<TelaFinanceiro aba={abaFin} setAba={setAbaFin} recebimentos={recebimentos} pagamentos={pagamentos} setRecebimentos={setRecebimentos} setPagamentos={setPagamentos} totRec={totRec} totPag={totPag} lucro={lucro} dadosMensais={dadosMensais} melhorMes={melhorMes} anoFin={anoFin} setAnoFin={setAnoFin} abrirModal={abrirModal} setReciboData={setReciboData} sb={sb} colaboradores={colaboradores} setColaboradores={setColaboradores} metas={metas} setMetas={setMetas} servicos={servicos} cn={cn} showToast={showToast} abrirServico={s=>{setServicoAberto(s);setAbaServico("pagamentos");setTela("servicos");}}/>}
+        {tela==="relatorios"&&<TelaRelatorios dadosMensais={dadosMensais} totRec={totRec} totPag={totPag} lucro={lucro} recAno={recAno} melhorMes={melhorMes} anoFin={anoFin} setAnoFin={setAnoFin} recebimentos={recebimentos} pagamentos={pagamentos} servicos={servicos} cn={cn} clientes={clientes} snapshots={snapshots} setSnapshots={setSnapshots} agenda={agenda} sb={sb} showToast={showToast}/>}
         {tela==="custos"&&<TelaCustos showToast={showToast} custos={custos} setCustos={v=>{setCustos(v);return sb.from("configuracoes").upsert({id:"custos",dados:v,updated_at:new Date().toISOString()});}} sb={sb} colaboradores={colaboradores}/>}
         {tela==="alertas"&&<TelaAlertas alertas={alertas} setAlertas={setAlertas} servicos={servicos} cn={cn} sb={sb} showToast={showToast}/>}
         {tela==="captacao"&&<TelaCaptacao leads={leads} setLeads={setLeads} atualizarLead={atualizarLead} showToast={showToast} sb={sb}/>}
@@ -1692,7 +1694,7 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
                       if(window.confirm("Excluir cliente "+c.nome+"? Esta acao e permanente.")){
                         if(sb){await sb.from("clientes").delete().eq("id",c.id);regLog("clientes","excluiu",c.nome,c.id);}
                         setClientes(prev=>prev.filter(x=>x.id!==c.id));
-                        if(showToast)showToast("Cliente excluido.");
+                        if(showToast)showToast("Cliente excluído com sucesso!");
                       }
                     }} className="bs">X</button>}
                   </div>
@@ -1732,7 +1734,7 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
                         if(window.confirm("Excluir cliente "+c.nome+"? Esta acao e permanente.")){
                           if(sb){await sb.from("clientes").delete().eq("id",c.id);regLog("clientes","excluiu",c.nome,c.id);}
                           setClientes(prev=>prev.filter(x=>x.id!==c.id));
-                          if(showToast)showToast("Cliente excluido.");
+                          if(showToast)showToast("Cliente excluído com sucesso!");
                         }
                       }} className="bs">X</button>}
                     </td>
@@ -1788,11 +1790,11 @@ const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPri
       <div style={{display:"flex",gap:6,marginTop:9,justifyContent:"flex-end"}} onClick={e=>e.stopPropagation()}>
         <button style={{...S.btnSm,padding:"7px 12px"}} onClick={()=>abrirServico(s)} className="bs">Abrir</button>
         <button style={{...S.btnSm,padding:"7px 12px",color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button>
-        <button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Excluído.");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button>
+        <button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button>
       </div>
     </div>
   );
-  const renderLinha=(s)=>(<tr key={s.id} style={S.tr} className="tr"><td style={S.td}><span style={S.proto}>{s.protocolo}</span></td><td style={S.td}><div style={{fontWeight:600,color:"#d6d3cc"}}>{cn(s.clienteId)}</div></td><td style={S.td}>{s.tipo}</td><td style={S.td}><Tag label={s.estagio} color={ECOR[s.estagio]||"#5a5d66"}/></td><td style={S.td}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:13}}>R$ {fmt(s.orcamento?.valor)}</div><Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>{s.orcamento?.arquivado&&<div style={{marginTop:3}}><Tag label="Arquivado" color="#4a4d56"/></div>}</td><td style={S.td}><Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/></td><td style={S.td}><button style={S.btnSm} onClick={()=>abrirServico(s)} className="bs">Abrir</button><button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button><button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b44"}} onClick={()=>setPrintData(s)} className="bs">🖨</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Excluído.");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button></td></tr>);
+  const renderLinha=(s)=>(<tr key={s.id} style={S.tr} className="tr"><td style={S.td}><span style={S.proto}>{s.protocolo}</span></td><td style={S.td}><div style={{fontWeight:600,color:"#d6d3cc"}}>{cn(s.clienteId)}</div></td><td style={S.td}>{s.tipo}</td><td style={S.td}><Tag label={s.estagio} color={ECOR[s.estagio]||"#5a5d66"}/></td><td style={S.td}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:13}}>R$ {fmt(s.orcamento?.valor)}</div><Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>{s.orcamento?.arquivado&&<div style={{marginTop:3}}><Tag label="Arquivado" color="#4a4d56"/></div>}</td><td style={S.td}><Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/></td><td style={S.td}><button style={S.btnSm} onClick={()=>abrirServico(s)} className="bs">Abrir</button><button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button><button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b44"}} onClick={()=>setPrintData(s)} className="bs">🖨</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button></td></tr>);
 
   const estagiosUnicos=[...new Set(servicos.map(s=>s.estagio).filter(Boolean))].sort();
 
@@ -1982,10 +1984,10 @@ const TelaServicoDetalhe=({servico,clientes,aba,setAba,atualizar,voltar,setPrint
         parcelas.push({id:Date.now()+i,descricao:novaPag.descricao+" ("+(i+1)+"/"+n+")",valor:valParcela,forma:novaPag.forma,data:d.toISOString().slice(0,10),parcelado:true,totalParcelas:n,parcelaNumero:i+1,grupoParcela:grupoId,status:"pendente"});
       }
       atualizar({pagamentos:[...(servico.pagamentos||[]),...parcelas]});
-      if(showToast)showToast(n+" parcelas registradas!");
+      if(showToast)showToast(n+" parcelas registradas com sucesso!");
     }else{
       atualizar({pagamentos:[...(servico.pagamentos||[]),{...novaPag,id:Date.now(),valor:Number(novaPag.valor),status:"pendente"}]});
-      if(showToast)showToast("Pagamento registrado!");
+      if(showToast)showToast("Pagamento registrado com sucesso!");
     }
     setNovaPag({descricao:"",valor:"",forma:"PIX",data:td(),parcelado:false,totalParcelas:2});
   };
@@ -2355,7 +2357,7 @@ const AbaPortalCliente=({servico,cliente,atualizar,showToast})=>{
     const datas=portal.datas||{};
     if(!datas[k])datas[k]=new Date().toISOString().slice(0,10);
     atualizar({portal:{...portal,estagio_atual:k,datas,token}});
-    if(showToast)showToast("Estágio atualizado!");
+    if(showToast)showToast("Estágio atualizado com sucesso!");
   };
 
   const copiarLink=()=>{
@@ -2572,7 +2574,7 @@ const AbaContratos=({servico,cliente,atualizar,showToast})=>{
   const registrar=(tipo)=>{
     const novo={id:Date.now(),tipo,data:new Date().toISOString().slice(0,10),hora:new Date().toTimeString().slice(0,5)};
     atualizar({historicoContratos:[...historico,novo]});
-    if(showToast)showToast(tipo+" gerado!");
+    if(showToast)showToast(tipo+" gerado com sucesso!");
   };
 
   const abrirModal=(tipo)=>{
@@ -2878,7 +2880,7 @@ const TelaJudicial=({servicos,setServicos,clientes,alertas,cn,irPara,sb,showToas
     const portalAtualizado=portalAtual.token?{...portalAtual,estagio_atual:estagioFinal,datas:datasPortal}:portalAtual;
     await sb.from("servicos").update({status:"Concluído",estagio:"Concluído",portal:portalAtualizado}).eq("id",s.id);
     setServicos(prev=>prev.map(x=>x.id===s.id?{...x,status:"Concluído",estagio:"Concluído",portal:portalAtualizado}:x));
-    showToast("Processo concluido!");
+    showToast("Processo concluído com sucesso!");
   };
 
   return(
@@ -3306,19 +3308,19 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
         const{error}=await sb.from("agenda").update(payload).eq("id",editando);
         if(error){showToast("Erro: "+error.message,"erro");return;}
         setAgenda(prev=>prev.map(a=>a.id===editando?{...a,...payload}:a));
-        showToast("Agendamento atualizado!");load2();
+        showToast("Agendamento atualizado com sucesso!");load2();
       }else if(form.recorrencia&&form.recorrencia!=="nao_repete"){
         const datas=gerarDatas(form.data,form.recorrencia,form.recorrencia_fim);
         const payloads=datas.map((dt,idx)=>({...payload,data:dt,recorrencia_id:recId,recorrencia_ordem:idx}));
         const{data,error}=await sb.from("agenda").insert(payloads).select();
         if(error){showToast("Erro: "+error.message,"erro");return;}
         if(data){setAgenda(prev=>[...prev,...data]);regLog("agenda","criou",(form.tipo||"evento").toUpperCase()+": "+(form.titulo||"Evento"),null);}
-        showToast(datas.length+" agendamentos criados!");load2();
+        showToast(datas.length+" agendamentos cadastrados com sucesso!");load2();
       }else{
         const{data,error}=await sb.from("agenda").insert(payload).select().single();
         if(error){showToast("Erro: "+error.message,"erro");return;}
         if(data){setAgenda(prev=>[...prev,data]);regLog("agenda","criou",(form.tipo||"evento").toUpperCase()+": "+(form.titulo||"Evento"),data.id);}
-        showToast("Agendamento criado!");load2();
+        showToast("Agendamento cadastrado com sucesso!");load2();
       }
       setForm({titulo:"",tipo:"atendimento",data:td(),hora:"",cliente_id:"",servico_id:"",obs:"",recorrencia:"nao_repete",recorrencia_fim:"",_buscaCli:""});
       setEditando(null);
@@ -3333,7 +3335,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
       if(opcaoRecorr==="este"){
         await sb.from("agenda").update({...payload,recorrencia_id:rid}).eq("id",evento.id);
         setAgenda(prev=>prev.map(a=>a.id===evento.id?{...a,...payload}:a));
-        showToast("Este evento atualizado!");
+        showToast("Evento atualizado com sucesso!");
       }else if(opcaoRecorr==="este_seguintes"){
         // Atualizar este e todos com ordem >= atual
         const ids=agenda.filter(a=>a.recorrencia_id===rid&&(a.recorrencia_ordem||0)>=rOrdem).map(a=>a.id);
@@ -3341,7 +3343,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
           await sb.from("agenda").update({...payload,recorrencia_id:rid}).eq("id",id);
         }
         setAgenda(prev=>prev.map(a=>ids.includes(a.id)?{...a,...payload}:a));
-        showToast(ids.length+" eventos atualizados!");
+        showToast(ids.length+" eventos atualizados com sucesso!");
       }else{
         // Todos
         const ids=agenda.filter(a=>a.recorrencia_id===rid).map(a=>a.id);
@@ -3349,7 +3351,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
           await sb.from("agenda").update({...payload,recorrencia_id:rid}).eq("id",id);
         }
         setAgenda(prev=>prev.map(a=>ids.includes(a.id)?{...a,...payload}:a));
-        showToast(ids.length+" eventos atualizados!");
+        showToast(ids.length+" eventos atualizados com sucesso!");
       }
     }catch(e){showToast("Erro: "+e.message,"erro");}
     setModalRecorr(null);
@@ -3373,7 +3375,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
     if(!window.confirm("Excluir este agendamento?"))return;
     await sb.from("agenda").delete().eq("id",id);regLog("agenda","excluiu","Evento",id);
     setAgenda(prev=>prev.filter(a=>a.id!==id));
-    showToast("Agendamento excluído.");load2();
+    showToast("Agendamento excluído com sucesso!");load2();
   };
 
   const confirmarExclusaoRecorr=async()=>{
@@ -3384,17 +3386,17 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
       if(opcaoRecorr==="este"){
         await sb.from("agenda").delete().eq("id",evento.id);
         setAgenda(prev=>prev.filter(a=>a.id!==evento.id));
-        showToast("Evento excluído.");
+        showToast("Evento excluído com sucesso!");
       }else if(opcaoRecorr==="este_seguintes"){
         const ids=agenda.filter(a=>a.recorrencia_id===rid&&(a.recorrencia_ordem||0)>=rOrdem).map(a=>a.id);
         for(const id of ids) await sb.from("agenda").delete().eq("id",id);
         setAgenda(prev=>prev.filter(a=>!ids.includes(a.id)));
-        showToast(ids.length+" eventos excluídos.");
+        showToast(ids.length+" eventos excluídos com sucesso!");
       }else{
         const ids=agenda.filter(a=>a.recorrencia_id===rid).map(a=>a.id);
         for(const id of ids) await sb.from("agenda").delete().eq("id",id);
         setAgenda(prev=>prev.filter(a=>!ids.includes(a.id)));
-        showToast(ids.length+" eventos excluídos.");
+        showToast(ids.length+" eventos excluídos com sucesso!");
       }
     }catch(e){showToast("Erro: "+e.message,"erro");}
     setModalRecorr(null);
@@ -3570,7 +3572,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
   );
 };
 
-const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPagamentos,totRec,totPag,lucro,dadosMensais,melhorMes,anoFin,setAnoFin,abrirModal,setReciboData,sb,colaboradores,setColaboradores,metas,setMetas,servicos,cn,abrirServico})=>{
+const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPagamentos,totRec,totPag,lucro,dadosMensais,melhorMes,anoFin,setAnoFin,abrirModal,setReciboData,sb,colaboradores,setColaboradores,metas,setMetas,servicos,cn,abrirServico,showToast})=>{
   // Hooks do DRE — declarados no topo do componente (sempre executados, conforme Rules of Hooks)
   const dreRef=useRef(null);
   const dreAnualRef=useRef(null);
@@ -3672,7 +3674,7 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
                   <td style={S.td}>
                     <button style={S.btnSm} onClick={()=>abrirModal("rec",{...r})} className="bs">Ed</button>
                     <button style={S.btnSm} onClick={()=>setReciboData(r)} className="bs">Recibo</button>
-                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este recebimento? Esta acao e permanente."))return;await sb.from("recebimentos").delete().eq("id",r.id);setRecebimentos(prev=>prev.filter(x=>x.id!==r.id));regLog("recebimentos","excluiu",r.descricao,r.id);}} className="bs">Excluir</button>
+                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este recebimento? Esta acao e permanente."))return;await sb.from("recebimentos").delete().eq("id",r.id);setRecebimentos(prev=>prev.filter(x=>x.id!==r.id));showToast("Recebimento excluído com sucesso!");regLog("recebimentos","excluiu",r.descricao,r.id);}} className="bs">Excluir</button>
                   </td>
                 </tr>
               ))}</tbody>
@@ -3694,7 +3696,7 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
                   <td style={S.td}><span style={{fontWeight:700,color:"#b46464"}}>R$ {fmt(p.valor)}</span></td>
                   <td style={S.td}>
                     <button style={S.btnSm} onClick={()=>abrirModal("pag",{...p})} className="bs">Ed</button>
-                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este pagamento? Esta acao e permanente."))return;await sb.from("pagamentos").delete().eq("id",p.id);setPagamentos(prev=>prev.filter(x=>x.id!==p.id));regLog("pagamentos","excluiu",p.descricao,p.id);}} className="bs">Excluir</button>
+                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este pagamento? Esta acao e permanente."))return;await sb.from("pagamentos").delete().eq("id",p.id);setPagamentos(prev=>prev.filter(x=>x.id!==p.id));showToast("Pagamento excluído com sucesso!");regLog("pagamentos","excluiu",p.descricao,p.id);}} className="bs">Excluir</button>
                   </td>
                 </tr>
               ))}</tbody>
@@ -3880,19 +3882,21 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
             if(modalColab.id){
               const{error}=await sb.from("colaboradores").update(pay).eq("id",modalColab.id);
               if(error){alert("Erro ao atualizar: "+error.message);console.error(error);return;}
-              setColaboradores(prev=>prev.map(c=>c.id===modalColab.id?{...c,...pay}:c));
+              setColaboradores(prev=>prev.map(c=>c.id===modalColab.id?{...c,...pay}:c));showToast("Colaborador atualizado com sucesso!");
             }else{
               const{data,error}=await sb.from("colaboradores").insert(pay).select().single();
               if(error){alert("Erro ao salvar: "+error.message);console.error(error);return;}
-              if(data)setColaboradores(prev=>[...prev,data].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"")));
+              if(data)setColaboradores(prev=>[...prev,data].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"")));showToast("Colaborador cadastrado com sucesso!");
             }
             setModalColab(null);
           };
 
           const excluirColab=async(id)=>{
             if(!window.confirm("Excluir este colaborador? Pagamentos já vinculados a ele permanecerão no histórico, apenas sem o vínculo."))return;
-            await sb.from("colaboradores").delete().eq("id",id);regLog("colaboradores","excluiu","Colaborador",id);
-            setColaboradores(prev=>prev.filter(c=>c.id!==id));
+            const{error:errDelColab}=await sb.from("colaboradores").delete().eq("id",id);
+            if(errDelColab){showToast("Erro ao excluir: "+errDelColab.message,"erro");return;}
+            regLog("colaboradores","excluiu","Colaborador",id);
+            setColaboradores(prev=>prev.filter(c=>c.id!==id));showToast("Colaborador excluído com sucesso!");
           };
 
           // Extrato: somar pagamentos por colaborador no ano selecionado
@@ -4135,9 +4139,10 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
             const v=Number(valorMetaInput.replace(/\./g,"").replace(",","."));
             if(!v||v<=0){alert("Informe um valor válido.");return;}
             const novasMetas={...metas,[anoAtual]:v};
-            await sb.from("configuracoes").upsert({id:"metas",dados:novasMetas,updated_at:new Date().toISOString()});
+            const{error:errMeta}=await sb.from("configuracoes").upsert({id:"metas",dados:novasMetas,updated_at:new Date().toISOString()});
+            if(errMeta){showToast("Erro ao salvar meta: "+errMeta.message,"erro");return;}
             setMetas(novasMetas);
-            setEditandoMeta(false);
+            setEditandoMeta(false);showToast("Meta salva com sucesso!");
           };
 
           return(
@@ -4390,7 +4395,7 @@ const GraficoPizza=({pago,resultado,total})=>{
   );
 };
 
-const TelaRelatorios=({dadosMensais,totRec,totPag,lucro,recAno,melhorMes,anoFin,setAnoFin,recebimentos,pagamentos,servicos,cn,clientes,snapshots,setSnapshots,agenda,sb})=>{
+const TelaRelatorios=({dadosMensais,totRec,totPag,lucro,recAno,melhorMes,anoFin,setAnoFin,recebimentos,pagamentos,servicos,cn,clientes,snapshots,setSnapshots,agenda,sb,showToast})=>{
   const [abaRel,setAbaRel]=useState("financeiro");
   const [gerandoSnap,setGerandoSnap]=useState(false);
   const [dtIni,setDtIni]=useState("");
@@ -4697,9 +4702,10 @@ const TelaRelatorios=({dadosMensais,totRec,totPag,lucro,recAno,melhorMes,anoFin,
             setGerandoSnap(true);
             const snap=calcSnap();
             const novosSnaps={...snapshots,[anoStr]:snap};
-            await sb.from("configuracoes").upsert({id:"snapshots",dados:novosSnaps,updated_at:new Date().toISOString()});
+            const{error:errSnap}=await sb.from("configuracoes").upsert({id:"snapshots",dados:novosSnaps,updated_at:new Date().toISOString()});
+            if(errSnap){setGerandoSnap(false);showToast("Erro ao gerar snapshot: "+errSnap.message,"erro");return;}
             setSnapshots(novosSnaps);
-            setGerandoSnap(false);
+            setGerandoSnap(false);showToast("Snapshot gerado com sucesso!");
           };
 
           // Gráfico de barras SVG
@@ -5178,7 +5184,7 @@ const TelaCaptacao=({leads,setLeads,atualizarLead,showToast,sb})=>{
   const salvar=async(form)=>{
     if(form.id){await sb.from("leads").update(form).eq("id",form.id);setLeads(prev=>prev.map(l=>l.id===form.id?{...l,...form}:l));}
     else{const{data}=await sb.from("leads").insert({...form,status:form.status||"Novo"}).select().single();if(data)setLeads(prev=>[data,...prev]);}
-    setModal(null);showToast("Lead salvo!");
+    setModal(null);showToast(form.id?"Lead atualizado com sucesso!":"Lead cadastrado com sucesso!");
   };
   const imprimir=()=>imprimirLeads(filtrados);
 
@@ -5218,7 +5224,7 @@ const TelaCaptacao=({leads,setLeads,atualizarLead,showToast,sb})=>{
                 <td style={S.td}>
                   <button style={S.btnSm} onClick={()=>setModal({...l})} className="bs">Editar</button>
                   {l.telefone&&<a href={"https://wa.me/55"+l.telefone.replace(/\D/g,"")} target="_blank" rel="noopener noreferrer" style={{...S.btnSm,background:"#25d36622",color:"#25d366",borderColor:"#25d36644",borderRadius:6,padding:"4px 10px",fontSize:11,textDecoration:"none",display:"inline-block",marginRight:4}}>WA</a>}
-                  <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Confirmar exclusao? Esta acao e permanente.")){await sb.from("leads").delete().eq("id",l.id);setLeads(prev=>prev.filter(x=>x.id!==l.id));regLog("leads","excluiu",l.nome||"Lead",l.id);}}} className="bs">Excluir</button>
+                  <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Confirmar exclusao? Esta acao e permanente.")){await sb.from("leads").delete().eq("id",l.id);setLeads(prev=>prev.filter(x=>x.id!==l.id));showToast("Lead excluído com sucesso!");regLog("leads","excluiu",l.nome||"Lead",l.id);}}} className="bs">Excluir</button>
                 </td>
               </tr>
             ))}</tbody>
@@ -5428,7 +5434,7 @@ const ModalContracheque = ({func, onClose, showToast}) => {
               if(!pronto) return showToast("Preencha os dados da empresa.","erro");
               imprimirCC(func, emp.nome, emp.cnpj, emp.endereco, mes, ano, bonus);
               setHist(getHistCC());
-              showToast("Contracheque gerado!");
+              showToast("Contracheque gerado com sucesso!");
             }} className="bp">Gerar Contracheque PDF</button>
           )}
         </div>
@@ -5947,7 +5953,7 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                 if(mf.id) setFuncs(p => p.map(f => f.id===mf.id ? mf : f));
                 else      setFuncs(p => [...p, {...mf, id:Date.now()}]);
                 setMf(null);
-                showToast("Funcionario salvo!");
+                showToast("Funcionário salvo com sucesso!");
               }} className="bp">Salvar</button>
             </div>
           </div>
@@ -6127,7 +6133,7 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                 w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Recibo de Ferias</title><style>"+css2+"</style></head><body><h1>RECIBO DE PAGAMENTO DE FERIAS</h1><p><b>Funcionario:</b> "+modalFerias.func.nome+" &nbsp;&nbsp; <b>Cargo:</b> "+modalFerias.func.cargo+"</p><p><b>Periodo:</b> "+d+" dia(s) - "+(modalFerias.tipo==="venda"?"Venda de dias (abono pecuniario)":"Gozo de ferias")+"</p>"+(modalFerias.obs?"<p><b>Obs:</b> "+modalFerias.obs+"</p>":"")+"<table><tr><th>Descricao</th><th>Dias</th><th>Proventos</th><th>Descontos</th></tr><tr><td>Ferias ("+d+" dias)</td><td>"+d+"</td><td class='g'>R$ "+fR2(vF)+"</td><td>-</td></tr><tr><td>1/3 constitucional</td><td>-</td><td class='g'>R$ "+fR2(t3)+"</td><td>-</td></tr><tr><td>INSS s/ ferias</td><td>-</td><td>-</td><td class='r'>R$ "+fR2(dI)+"</td></tr><tr><td>IRRF s/ ferias</td><td>-</td><td>-</td><td class='r'>R$ "+fR2(dR)+"</td></tr><tr class='tot'><td class='b' colspan='2'>LIQUIDO A RECEBER</td><td class='b' colspan='2' style='color:#1d4ed8'>R$ "+fR2(liq)+"</td></tr></table><div class='sig'><div class='sl'>"+modalFerias.func.nome+"<br>Funcionario</div><div class='sl'>Empregador<br>"+new Date().toLocaleDateString("pt-BR")+"</div></div><br><button onclick='window.print()' style='background:#1e293b;color:#fff;border:none;padding:10px 22px;border-radius:6px;cursor:pointer;margin-top:16px'>Imprimir / PDF</button></body></html>");
                 w.document.close();
                 setModalFerias(null);
-                showToast("Recibo de ferias gerado!");
+                showToast("Recibo de férias gerado com sucesso!");
               }} className="bp">Gerar Recibo de Ferias</button>
             </div>}
             {modalFerias.aba==="cronograma"&&<div style={S.modalFooter}>
