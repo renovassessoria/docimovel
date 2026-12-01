@@ -2,8 +2,13 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>DocImóvel PRO</title>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
+<meta name="theme-color" content="#12141a"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="DocImóvel"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
@@ -24,6 +29,37 @@ body{font-family:'IBM Plex Sans',sans-serif;background:#16181d;color:#8a8782;min
 .ci:hover{border-color:#3a3d46!important;}
 .back:hover{background:#22252e!important;}
 input,select,textarea{font-family:'IBM Plex Sans',sans-serif;}
+.app-bottombar,.only-mobile{display:none;}
+.m-card:active{background:#22252e!important;}
+@media (max-width:768px){
+.app-aside{display:none!important;}
+.app-main{min-width:0;padding-bottom:calc(58px + env(safe-area-inset-bottom));}
+.app-bottombar{display:flex!important;position:fixed;left:0;right:0;bottom:0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#131619;border-top:1px solid #232629;z-index:150;}
+.only-mobile{display:block;}
+.only-desktop{display:none!important;}
+body{overflow-x:hidden;}
+input,select,textarea{font-size:16px!important;}
+.m-stack,[style*="grid-template-columns: 1fr 1fr;"],[style*="grid-template-columns: 1fr 1.5fr"],[style*="grid-template-columns: 1fr 360px"]{grid-template-columns:minmax(0,1fr)!important;}
+[style*="padding: 8px 24px"]{overflow-x:auto!important;flex-wrap:nowrap!important;padding:8px 12px!important;}
+[style*="padding: 8px 24px"]>*{flex-shrink:0;white-space:nowrap;}
+[style*="grid-template-columns: 2fr 1fr 1fr 1fr"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+[style*="grid-template-columns: 2fr 1fr 1fr 1fr"]>:first-child{grid-column:1/-1;}
+.keep-tables{overflow-x:auto;}
+[style*="position: absolute"][style*="top: 20px"][style*="right: 20px"][style*="display: flex"]{position:static!important;margin-bottom:12px;flex-wrap:wrap;}
+[style*="repeat(4"],[style*="repeat(3"],[style*="repeat(5"],[style*="repeat(6"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+[style*="padding: 20px 24px"]{padding:12px!important;}
+[style*="padding: 14px 24px"]{padding:10px 14px!important;}
+[style*="width: 220px"]{width:100%!important;}
+.app-main table:not(.keep-table){display:block;width:100%;}
+.app-main table:not(.keep-table) thead{display:none;}
+.app-main table:not(.keep-table) tbody{display:block;}
+.app-main table:not(.keep-table) tr{display:block;background:#1e2128;border:1px solid #2a2d36;border-radius:10px;margin:0 0 8px;padding:8px 10px;}
+.app-main table:not(.keep-table) td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:5px 0!important;border:none!important;text-align:right;background:none!important;}
+.app-main table:not(.keep-table) td::before{content:attr(data-label);color:#4a4d56;font-size:10px;text-transform:uppercase;letter-spacing:.6px;flex-shrink:0;text-align:left;max-width:42%;padding-top:2px;}
+.app-main table:not(.keep-table) td[data-label=""]::before{display:none;}
+.app-main table:not(.keep-table) td[data-label=""]{justify-content:flex-end;}
+.app-main [style*="max-height: 560px"]{max-height:none!important;}
+}
 @media print{body>*{display:none!important;}#print-area{display:block!important;position:fixed;top:0;left:0;width:100%;}}
 </style>
 </head>
@@ -239,6 +275,17 @@ const fmtTel=(v)=>{
 };
 const DiIcon=({size=48})=><div style={{width:size,height:size,borderRadius:size*0.18,background:"#12141a",border:"1px solid #b8965a",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:500,fontSize:size*0.3,color:"#b8965a",fontFamily:"'IBM Plex Sans',sans-serif",flexShrink:0}}>DI</div>;
 const Splash=({msg})=><div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"100vh",flexDirection:"column",gap:16,background:"#16181d"}}><DiIcon size={64}/><div style={{fontSize:18,fontWeight:700,color:"#d6d3cc",marginTop:4}}>DocImóvel PRO</div><div style={{fontSize:13,color:"#4a4d56"}}>{msg}</div></div>;
+const useIsMobile=()=>{
+  const [m,setM]=useState(()=>typeof window!=="undefined"&&window.matchMedia&&window.matchMedia("(max-width:768px)").matches);
+  useEffect(()=>{
+    if(!window.matchMedia)return;
+    const q=window.matchMedia("(max-width:768px)");
+    const f=e=>setM(e.matches);
+    if(q.addEventListener)q.addEventListener("change",f);else q.addListener(f);
+    return()=>{if(q.removeEventListener)q.removeEventListener("change",f);else q.removeListener(f);};
+  },[]);
+  return m;
+};
 const PageHeader=({title,sub,children})=><header style={S.header}><div><div style={S.headerTitle}>{title}</div>{sub&&<div style={S.headerSub}>{sub}</div>}</div>{children&&<div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>{children}</div>}</header>;
 const Modal=({title,onClose,onSave,children,wide,cor})=>(
   <div style={S.overlay}>
@@ -718,6 +765,30 @@ const AppContent=({session})=>{
   const [loadingData,setLoadingData]=useState(true);
   const [toast,setToast]=useState(null);
   const [refreshing,setRefreshing]=useState(false);
+  const [maisAberto,setMaisAberto]=useState(false);
+  useEffect(()=>{
+    if(!window.matchMedia||!window.MutationObserver)return;
+    const q=window.matchMedia("(max-width:768px)");
+    let raf=0;
+    const rotular=()=>{
+      raf=0;
+      if(!q.matches)return;
+      document.querySelectorAll(".keep-tables table").forEach(tb=>tb.classList.add("keep-table"));
+      document.querySelectorAll(".app-main table:not(.keep-table)").forEach(tb=>{
+        const ths=Array.from(tb.querySelectorAll("thead th")).map(h=>(h.textContent||"").trim());
+        tb.querySelectorAll("tbody tr").forEach(tr=>{
+          Array.from(tr.children).forEach((td,i)=>{
+            if(td.tagName==="TD")td.setAttribute("data-label",ths[i]||"");
+          });
+        });
+      });
+    };
+    const agendar=()=>{if(!raf)raf=requestAnimationFrame(rotular);};
+    const mo=new MutationObserver(agendar);
+    mo.observe(document.body,{childList:true,subtree:true});
+    agendar();
+    return()=>{mo.disconnect();if(raf)cancelAnimationFrame(raf);};
+  },[]);
   const [modalBackup,setModalBackup]=useState(false);
   const [servicoAberto,setServicoAberto]=useState(null);
   const [abaServico,setAbaServico]=useState("visao");
@@ -1140,7 +1211,7 @@ const AppContent=({session})=>{
       {toast&&<div style={{position:"fixed",top:20,right:20,background:toast.tipo==="erro"?"#b46464":"#5a8f6e",borderRadius:10,padding:"12px 18px",color:"#fff",fontSize:13,fontWeight:600,zIndex:999,boxShadow:"0 4px 20px rgba(0,0,0,0.4)"}}>{toast.tipo==="ok"?"✓":"✕"} {toast.msg}</div>}
 
       {/* SIDEBAR */}
-      <aside style={{width:224,background:"#131619",borderRight:"1px solid #232629",display:"flex",flexDirection:"column",flexShrink:0}}>
+      <aside className="app-aside" style={{width:224,background:"#131619",borderRight:"1px solid #232629",display:"flex",flexDirection:"column",flexShrink:0}}>
         <div style={{padding:"18px 16px",borderBottom:"1px solid #232629",display:"flex",alignItems:"center",gap:11}}>
           <DiIcon size={36}/>
           <div>
@@ -1173,7 +1244,7 @@ const AppContent=({session})=>{
       </aside>
 
       {/* MAIN */}
-      <main style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",background:"#16181d"}}>
+      <main className="app-main" style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",background:"#16181d"}}>
         <div style={{padding:"8px 16px",borderBottom:"1px solid #232629",display:"flex",justifyContent:"flex-end",flexShrink:0}}>
           <button onClick={async()=>{setRefreshing(true);try{await load2();showToast("Dados atualizados!");}catch(e){showToast("Erro ao atualizar","erro");}setRefreshing(false);}} className="bs" disabled={refreshing}
             style={{background:"#22252e",border:"1px solid #2a2d36",borderRadius:5,padding:"6px 14px",color:refreshing?"#3a3d46":"#8a8782",fontSize:11,cursor:refreshing?"default":"pointer",display:"flex",alignItems:"center",gap:6,fontWeight:600}}>
@@ -1196,6 +1267,65 @@ const AppContent=({session})=>{
         {tela==="captacao"&&<TelaCaptacao leads={leads} setLeads={setLeads} atualizarLead={atualizarLead} showToast={showToast} sb={sb}/>}
         {tela==="usuarios"&&<TelaUsuarios usuarios={usuarios} setUsuarios={setUsuarios} abrirModal={abrirModal} session={session} logs={logs} sb={sb} setLogs={setLogs}/>}
       </main>
+
+      {/* MENU INFERIOR (somente celular) */}
+      <nav className="app-bottombar">
+        {[["dashboard","Início"],["clientes","Clientes"],["servicos","Serviços"],["judicial","Judicial"]].map(([k,l])=>{
+          const ativo=tela===k&&!maisAberto;
+          const badge=k==="servicos"?orcA:0;
+          return(
+            <button key={k} onClick={()=>{setTela(k);setServicoAberto(null);setProcessoAberto(null);setMaisAberto(false);}} style={{flex:1,background:"none",border:"none",borderTop:ativo?"2px solid #b8965a":"2px solid transparent",color:ativo?"#b8965a":"#5a5d66",fontSize:10,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:3,position:"relative",cursor:"pointer",fontFamily:"inherit"}}>
+              <span style={{display:"flex",alignItems:"center",justifyContent:"center",height:20}}>{ICONS[k]}</span>
+              <span>{l}</span>
+              {badge>0&&<span style={{position:"absolute",top:5,left:"56%",background:"#b46464",color:"#fff",borderRadius:999,fontSize:9,fontWeight:700,minWidth:15,height:15,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{badge}</span>}
+            </button>
+          );
+        })}
+        {(()=>{
+          const principais=["dashboard","clientes","servicos","judicial"];
+          const ativo=maisAberto||!principais.includes(tela);
+          const badgeMais=alertas.filter(a=>!a.lido).length;
+          return(
+            <button onClick={()=>setMaisAberto(v=>!v)} style={{flex:1,background:"none",border:"none",borderTop:ativo?"2px solid #b8965a":"2px solid transparent",color:ativo?"#b8965a":"#5a5d66",fontSize:10,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:3,position:"relative",cursor:"pointer",fontFamily:"inherit"}}>
+              <span style={{display:"flex",alignItems:"center",justifyContent:"center",height:20,fontSize:18}}>☰</span>
+              <span>Mais</span>
+              {badgeMais>0&&<span style={{position:"absolute",top:5,left:"56%",background:"#b46464",color:"#fff",borderRadius:999,fontSize:9,fontWeight:700,minWidth:15,height:15,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{badgeMais}</span>}
+            </button>
+          );
+        })()}
+      </nav>
+      {maisAberto&&(
+        <div className="only-mobile">
+          <div onClick={()=>setMaisAberto(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:160}}/>
+          <div style={{position:"fixed",left:0,right:0,bottom:"calc(58px + env(safe-area-inset-bottom))",background:"#1e2128",borderTop:"1px solid #2a2d36",borderRadius:"20px 20px 0 0",padding:"14px 14px 16px",zIndex:161,maxHeight:"70vh",overflowY:"auto"}}>
+            <div style={{width:36,height:4,background:"#3a3d46",borderRadius:2,margin:"0 auto 14px"}}/>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+              {NAV.filter(n=>!["dashboard","clientes","servicos","judicial"].includes(n.k)).map(n=>{
+                let badge=0;
+                if(n.k==="captacao")badge=leadsN;
+                if(n.k==="alertas")badge=alertas.filter(a=>!a.lido).length;
+                if(n.k==="diligencias_all")badge=diligVenc.length+diligHoje.length;
+                const ativo=tela===n.k;
+                return(
+                  <button key={n.k} onClick={()=>{setTela(n.k);setServicoAberto(null);setProcessoAberto(null);setMaisAberto(false);}} style={{background:ativo?"rgba(184,150,90,0.1)":"#16181d",border:"1px solid "+(ativo?"#b8965a66":"#262932"),borderRadius:10,padding:"12px 4px",color:ativo?"#b8965a":"#a6a39c",fontSize:11,display:"flex",flexDirection:"column",alignItems:"center",gap:6,position:"relative",cursor:"pointer",fontFamily:"inherit"}}>
+                    <span style={{display:"flex",alignItems:"center",justifyContent:"center",height:20}}>{ICONS[n.k]||n.i}</span>
+                    <span>{n.l}</span>
+                    {badge>0&&<span style={{position:"absolute",top:5,right:8,background:"#b46464",color:"#fff",borderRadius:999,fontSize:9,fontWeight:700,minWidth:15,height:15,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 4px"}}>{badge}</span>}
+                  </button>
+                );
+              })}
+              <button onClick={()=>{fazerBackup(sb,showToast);setMaisAberto(false);}} style={{background:"#16181d",border:"1px solid #262932",borderRadius:10,padding:"12px 4px",color:"#a6a39c",fontSize:11,display:"flex",flexDirection:"column",alignItems:"center",gap:6,cursor:"pointer",fontFamily:"inherit"}}>
+                <span style={{display:"flex",alignItems:"center",justifyContent:"center",height:20,fontSize:17}}>↓</span>
+                <span>Backup</span>
+              </button>
+              <button onClick={()=>sb.auth.signOut()} style={{background:"#16181d",border:"1px solid #262932",borderRadius:10,padding:"12px 4px",color:"#b46464",fontSize:11,display:"flex",flexDirection:"column",alignItems:"center",gap:6,cursor:"pointer",fontFamily:"inherit"}}>
+                <span style={{display:"flex",alignItems:"center",justifyContent:"center",height:20,fontSize:17}}>⏻</span>
+                <span>Sair</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modais.cliente&&<ModalCliente inicial={modais.cliente} onSave={salvarCliente} onClose={()=>fecharModal("cliente")} clientes={clientes}/>}
       {modais.servico&&<ModalServico inicial={modais.servico} clientes={clientes} onSave={salvarServico} onClose={()=>fecharModal("servico")}/>}
@@ -1362,7 +1492,7 @@ const TelaDashboard=({clientes,servicos,diligVenc,diligHoje,leadsN,orcA,cn,irPar
       </div>
 
       {/* Linha 2: Orçamentos + Agenda lado a lado */}
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
+      <div className="m-stack" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
         {/* Orçamentos em aberto */}
         <div style={{...S.card,borderTop:"1px solid rgba(168,120,64,0.4)"}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
@@ -1412,7 +1542,7 @@ const TelaDashboard=({clientes,servicos,diligVenc,diligHoje,leadsN,orcA,cn,irPar
       </div>
 
       {/* Linha 3: Diligências + Parcelas */}
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
+      <div className="m-stack" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
       <div style={{...S.card,borderLeft:"2px solid rgba(180,100,100,0.35)"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
           <div style={S.cardTitle}>Diligências — Todos os Serviços</div>
@@ -1423,7 +1553,7 @@ const TelaDashboard=({clientes,servicos,diligVenc,diligHoje,leadsN,orcA,cn,irPar
           </div>
         </div>
         {todasDilig.filter(d=>d.status!=="Concluída").length===0&&<div style={S.empty}>Nenhuma diligência pendente.</div>}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,maxHeight:320,overflowY:"auto",paddingRight:4}}>
+        <div className="m-stack" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,maxHeight:320,overflowY:"auto",paddingRight:4}}>
           {[
             {grupo:"Vencidas",items:[...diligVencDash].sort((a,b)=>(a.prazo||"").localeCompare(b.prazo||"")),cor:"#b46464"},
             {grupo:"Hoje",items:[...diligHojeDash].sort((a,b)=>(a.prazo||"").localeCompare(b.prazo||"")),cor:"#a87840"},
@@ -1526,6 +1656,7 @@ const TelaDashboard=({clientes,servicos,diligVenc,diligHoje,leadsN,orcA,cn,irPar
 };
 
 const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,sb,showToast})=>{
+  const isMobile=useIsMobile();
   return(
     <div style={S.tela}>
       <PageHeader title="Clientes" sub={clientes.length+" cadastrado(s)"}>
@@ -1533,6 +1664,44 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
         <button style={S.btnPrimary} onClick={()=>abrirModal("cliente",{tipo:"pf"})} className="bp">+ Novo Cliente</button>
       </PageHeader>
       <div style={S.body}>
+        {isMobile?(
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {clientes.map(c=>{
+              const qtd=servicos.filter(s=>s.clienteId===c.id||s.cliente_id===c.id).length;
+              return(
+                <div key={c.id} style={{background:"#1e2128",border:"1px solid #2a2d36",borderRadius:10,padding:"11px 12px"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
+                    <div style={{minWidth:0}}>
+                      <div style={{color:"#d6d3cc",fontSize:13,fontWeight:600}}>{c.nome}</div>
+                      {c.email&&<div style={{fontSize:11,color:"#4a4d56",overflow:"hidden",textOverflow:"ellipsis"}}>{c.email}</div>}
+                    </div>
+                    <span style={{display:"flex",gap:5,alignItems:"center",flexShrink:0}}>
+                      <Tag label={c.tipo==="pj"?"PJ":"PF"} color={c.tipo==="pj"?"#7a6aaa":"#5a7aaa"}/>
+                      <span style={{background:"#1d4ed822",color:"#5a7aaa",borderRadius:5,padding:"2px 8px",fontSize:11,fontWeight:600}}>{qtd}</span>
+                    </span>
+                  </div>
+                  <div style={{fontSize:11,color:"#8a8782",marginTop:6,display:"flex",flexWrap:"wrap",gap:"2px 12px"}}>
+                    {(c.cpf||c.cnpj)&&<span style={{fontFamily:"monospace"}}>{c.cpf||c.cnpj}</span>}
+                    {c.telefone&&<span>{c.telefone}</span>}
+                    {c.whatsapp&&<span style={{color:"#5a8f6e"}}>{c.whatsapp}</span>}
+                    {(c.cidade||c.estado)&&<span>{c.cidade}/{c.estado}</span>}
+                  </div>
+                  <div style={{display:"flex",gap:6,marginTop:9,justifyContent:"flex-end"}}>
+                    <button style={{...S.btnSm,padding:"7px 12px"}} onClick={()=>abrirModal("cliente",{...c})} className="bs">Editar</button>
+                    {sb&&<button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{
+                      if(window.confirm("Excluir cliente "+c.nome+"? Esta acao e permanente.")){
+                        if(sb){await sb.from("clientes").delete().eq("id",c.id);regLog("clientes","excluiu",c.nome,c.id);}
+                        setClientes(prev=>prev.filter(x=>x.id!==c.id));
+                        if(showToast)showToast("Cliente excluido.");
+                      }
+                    }} className="bs">X</button>}
+                  </div>
+                </div>
+              );
+            })}
+            {clientes.length===0&&<div style={S.empty}>Nenhum cliente encontrado.</div>}
+          </div>
+        ):(
         <div style={S.tableCard}>
           <table style={S.table}>
             <thead>
@@ -1574,12 +1743,14 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
           </table>
           {clientes.length===0&&<div style={S.empty}>Nenhum cliente encontrado.</div>}
         </div>
+        )}
       </div>
     </div>
   );
 };
 
 const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPrintData,setServicos,showToast,clientes})=>{
+  const isMobile=useIsMobile();
   const [filtroStatus,setFiltroStatus]=useState("todos");
   const [filtroTipo,setFiltroTipo]=useState("");
   const [filtroEstagio,setFiltroEstagio]=useState("");
@@ -1599,6 +1770,28 @@ const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPri
   const orcamentosPendentes=filtrados.filter(s=>s.orcamento?.status==="Orçamento"&&!s.orcamento?.arquivado);
   const servicosRestantes=filtrados.filter(s=>!(s.orcamento?.status==="Orçamento"&&!s.orcamento?.arquivado));
 
+  const renderCard=(s)=>(
+    <div key={s.id} className="m-card" onClick={()=>abrirServico(s)} style={{background:"#1e2128",border:"1px solid #2a2d36",borderRadius:10,padding:"11px 12px",cursor:"pointer"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+        <span style={{color:"#d6d3cc",fontSize:13,fontWeight:600,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{cn(s.clienteId)}</span>
+        <span style={S.proto}>{s.protocolo}</span>
+      </div>
+      <div style={{color:"#8a8782",fontSize:11,marginTop:4}}>{s.tipo}{s.estagio?" · "+s.estagio:""}</div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:8,gap:6,flexWrap:"wrap"}}>
+        <span style={{color:"#d6d3cc",fontSize:13,fontWeight:600}}>R$ {fmt(s.orcamento?.valor)}</span>
+        <span style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap"}}>
+          <Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>
+          <Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/>
+          {s.orcamento?.arquivado&&<Tag label="Arquivado" color="#4a4d56"/>}
+        </span>
+      </div>
+      <div style={{display:"flex",gap:6,marginTop:9,justifyContent:"flex-end"}} onClick={e=>e.stopPropagation()}>
+        <button style={{...S.btnSm,padding:"7px 12px"}} onClick={()=>abrirServico(s)} className="bs">Abrir</button>
+        <button style={{...S.btnSm,padding:"7px 12px",color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button>
+        <button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Excluído.");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button>
+      </div>
+    </div>
+  );
   const renderLinha=(s)=>(<tr key={s.id} style={S.tr} className="tr"><td style={S.td}><span style={S.proto}>{s.protocolo}</span></td><td style={S.td}><div style={{fontWeight:600,color:"#d6d3cc"}}>{cn(s.clienteId)}</div></td><td style={S.td}>{s.tipo}</td><td style={S.td}><Tag label={s.estagio} color={ECOR[s.estagio]||"#5a5d66"}/></td><td style={S.td}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:13}}>R$ {fmt(s.orcamento?.valor)}</div><Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>{s.orcamento?.arquivado&&<div style={{marginTop:3}}><Tag label="Arquivado" color="#4a4d56"/></div>}</td><td style={S.td}><Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/></td><td style={S.td}><button style={S.btnSm} onClick={()=>abrirServico(s)} className="bs">Abrir</button><button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button><button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b44"}} onClick={()=>setPrintData(s)} className="bs">🖨</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Excluído.");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button></td></tr>);
 
   const estagiosUnicos=[...new Set(servicos.map(s=>s.estagio).filter(Boolean))].sort();
@@ -1633,7 +1826,7 @@ const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPri
             <div style={{fontSize:11,color:"#8a8782",marginTop:6}}>Abertos &nbsp;·&nbsp; {stats.concluidosQtd} concluidos</div>
           </div>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:12}}>
+        <div className="m-stack" style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:12}}>
           <div style={S.card}>
             <div style={{fontSize:10,fontWeight:700,color:"#4a4d56",textTransform:"uppercase",letterSpacing:"1px",marginBottom:10}}>Extrajudicial × Judicial</div>
             {[["Extrajudicial",stats.extra,"#5a7aaa"],["Judicial",stats.jud,"#8a5a7a"]].map(([k,v,cor])=>(
@@ -1681,16 +1874,16 @@ const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPri
         <span style={{fontSize:13,fontWeight:600,color:"#a87840"}}>⚠ Orçamentos pendentes</span>
         <span style={{fontSize:12,color:"#4a4d56"}}>({orcamentosPendentes.length})</span>
       </div>
-      <div style={{...S.tableCard,marginBottom:20,border:"1px solid #a8784055"}}><table style={S.table}><thead><tr>{["Protocolo","Cliente","Tipo","Estágio","Orçamento","Status","Ações"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
-      <tbody>{orcamentosPendentes.map(renderLinha)}</tbody></table></div>
+      {isMobile?<div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:20}}>{orcamentosPendentes.map(renderCard)}</div>:<div style={{...S.tableCard,marginBottom:20,border:"1px solid #a8784055"}}><table style={S.table}><thead><tr>{["Protocolo","Cliente","Tipo","Estágio","Orçamento","Status","Ações"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
+      <tbody>{orcamentosPendentes.map(renderLinha)}</tbody></table></div>}
     </>)}
     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
       <span style={{fontSize:13,fontWeight:600,color:"#d6d3cc"}}>Serviços</span>
       <span style={{fontSize:12,color:"#4a4d56"}}>({servicosRestantes.length})</span>
     </div>
-  <div style={S.tableCard}><table style={S.table}><thead><tr>{["Protocolo","Cliente","Tipo","Estágio","Orçamento","Status","Ações"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
+  {isMobile?<div style={{display:"flex",flexDirection:"column",gap:8}}>{servicosRestantes.map(renderCard)}{servicosRestantes.length===0&&<div style={S.empty}>Nenhum serviço encontrado com os filtros selecionados.</div>}</div>:<div style={S.tableCard}><table style={S.table}><thead><tr>{["Protocolo","Cliente","Tipo","Estágio","Orçamento","Status","Ações"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
   <tbody>{servicosRestantes.map(renderLinha)}</tbody></table>
-  {servicosRestantes.length===0&&<div style={S.empty}>Nenhum serviço encontrado com os filtros selecionados.</div>}</div></div></div>);
+  {servicosRestantes.length===0&&<div style={S.empty}>Nenhum serviço encontrado com os filtros selecionados.</div>}</div>}</div></div>);
 };
 
 const getHistRec=()=>window._histRec||[];
@@ -2712,7 +2905,7 @@ const TelaJudicial=({servicos,setServicos,clientes,alertas,cn,irPara,sb,showToas
                 <div style={{fontSize:11,color:"#8a8782",marginTop:6}}>Sem nenhuma movimentacao registrada</div>
               </div>
             </div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:12}}>
+            <div className="m-stack" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:12}}>
               {[["Por Vara",stats.porVara,stats.maxVara,"#8a7049","vara"],["Por Comarca",stats.porComarca,stats.maxComarca,"#5a7aaa","comarca"],["Por Tipo de Demanda",stats.porTipo,stats.maxTipo,"#8a5a7a","tipo"]].map(([titulo,dados,max,cor,campo])=>(
                 <div key={titulo} style={S.card}>
                   <div style={{fontSize:10,fontWeight:700,color:"#4a4d56",textTransform:"uppercase",letterSpacing:"1px",marginBottom:10}}>{titulo} <span style={{color:"#3e4048",fontWeight:400,textTransform:"none",letterSpacing:0}}>({dados.length})</span></div>
@@ -3665,8 +3858,8 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
                 </div>
               )}
 
-              {abaDRE==="mensal"&&<div ref={dreRef} style={{background:'#1e2128',borderRadius:8,padding:'0 4px'}}/>}
-              {abaDRE==="anual"&&<div ref={dreAnualRef} style={{background:'#1e2128',borderRadius:8,padding:'0 4px'}}/>}
+              {abaDRE==="mensal"&&<div className="keep-tables" ref={dreRef} style={{background:'#1e2128',borderRadius:8,padding:'0 4px'}}/>}
+              {abaDRE==="anual"&&<div className="keep-tables" ref={dreAnualRef} style={{background:'#1e2128',borderRadius:8,padding:'0 4px'}}/>}
             </div>
           );
         })()}
