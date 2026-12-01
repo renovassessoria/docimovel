@@ -849,6 +849,7 @@ const AppContent=({session})=>{
       // Carregar historicos do Supabase
       try{const{data:hr}=await sb.from("configuracoes").select("dados").eq("id","historico_recibos").single();if(hr?.dados)window._histRec=hr.dados;}catch(e){}
       try{const{data:hc}=await sb.from("configuracoes").select("dados").eq("id","historico_contracheques").single();if(hc?.dados)window._histCC=hc.dados;}catch(e){}
+      try{const{data:hp}=await sb.from("configuracoes").select("dados").eq("id","historico_recibos_func").single();if(hp?.dados)window._histRP=hp.dados;}catch(e){}
       try{const{data:altData}=await sb.from("alertas").select("*").order("created_at",{ascending:false});if(altData)setAlertas(altData);}catch(e){}
       // Carregar empresa do Supabase
       try{
@@ -5274,17 +5275,37 @@ const addHistCC = async (item) => {
   else console.log("Contracheque salvo com sucesso, total:",novo.length);
 };
 
-const imprimirCC = (func, empresa, cnpj, endereco, mes, ano, bonus) => {
+const diasFeriasNoMes = (func, mes, ano) => {
+  const datas = {};
+  const diasDoMes = new Date(ano, mes, 0).getDate();
+  (func.cronogramasFerias||[]).forEach(reg => {
+    (reg.periodos||[]).forEach(p => {
+      const n = Number(p.dias);
+      if(!p.inicio || !(n>0)) return;
+      const ini = new Date(p.inicio+"T00:00:00");
+      for(let i=0;i<n;i++){
+        const d = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate()+i);
+        if(d.getFullYear()===ano && d.getMonth()+1===mes) datas[d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate()] = 1;
+      }
+    });
+  });
+  const total = Object.keys(datas).length;
+  return total>=diasDoMes ? 30 : Math.min(30,total);
+};
+
+const imprimirCC = (func, empresa, cnpj, endereco, mes, ano, bonus, diasFerias) => {
   const mesNome = ["Janeiro","Fevereiro","Marco","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"][mes-1];
   const s = Number(func.salario||0);
   const diasMes = new Date(ano, mes, 0).getDate();
   const bonusV = Number(bonus||0);
   const inss = (v) => { if(v<=1518) return v*0.075; if(v<=2666.68) return v*0.09; if(v<=4000.03) return v*0.12; if(v<=7786.02) return v*0.14; return 908.86; };
   const irrf = (b) => { if(b<=2259.20) return 0; if(b<=2826.65) return b*0.075-169.44; if(b<=3751.05) return b*0.15-381.44; if(b<=4664.68) return b*0.225-662.77; return b*0.275-896; };
-  const pINSS = inss(s);
-  const pIRRF = Math.max(0, irrf(s - pINSS));
-  const fgts  = s * 0.08;
-  const liq   = s + bonusV - pINSS - pIRRF;
+  const dF = Math.min(30, Math.max(0, Math.round(Number(diasFerias)||0)));
+  const sBase = dF>0 ? s/30*(30-dF) : s;
+  const pINSS = inss(sBase);
+  const pIRRF = Math.max(0, irrf(sBase - pINSS));
+  const fgts  = sBase * 0.08;
+  const liq   = sBase + bonusV - pINSS - pIRRF;
   const fR    = (v) => Number(v||0).toFixed(2).replace(".",",");
   const css = "body{font-family:Arial,sans-serif;font-size:9px;padding:8px;margin:0;}"+
     ".page{max-width:780px;margin:0 auto;border:1.5px solid #000;}"+
@@ -5319,14 +5340,17 @@ const imprimirCC = (func, empresa, cnpj, endereco, mes, ano, bonus) => {
     "<div><div class='lbl'>Admissao</div><div class='val'>"+(func.admissao||"-")+"</div></div>"+
     "<div><div class='lbl'>Salario Base</div><div class='val'>R$ "+fR(s)+"</div></div></div>"+
     "<table><tr><th>Descricao</th><th style='text-align:center'>Referencia</th><th style='text-align:right'>Proventos</th><th style='text-align:right'>Descontos</th></tr>"+
-    "<tr><td>Salario Base</td><td style='text-align:center'>"+diasMes+" dias</td><td class='g' style='text-align:right'>R$ "+fR(s)+"</td><td style='text-align:right'>-</td></tr>"+
+    (dF>0
+      ? "<tr><td>Salario (dias trabalhados)</td><td style='text-align:center'>"+(30-dF)+" dias</td><td class='g' style='text-align:right'>R$ "+fR(sBase)+"</td><td style='text-align:right'>-</td></tr>"+
+        "<tr><td>Ferias gozadas no mes (pagas a parte, em recibo de ferias)</td><td style='text-align:center'>"+dF+" dias</td><td style='text-align:right'>-</td><td style='text-align:right'>-</td></tr>"
+      : "<tr><td>Salario Base</td><td style='text-align:center'>"+diasMes+" dias</td><td class='g' style='text-align:right'>R$ "+fR(s)+"</td><td style='text-align:right'>-</td></tr>")+
     (bonusV>0?"<tr><td>Bonus / Adicional</td><td style='text-align:center'>-</td><td class='g' style='text-align:right'>R$ "+fR(bonusV)+"</td><td style='text-align:right'>-</td></tr>":"")+
-    "<tr><td>INSS (Previdencia Social)</td><td style='text-align:center'>"+((pINSS/s)*100).toFixed(2)+"%</td><td style='text-align:right'>-</td><td class='r' style='text-align:right'>R$ "+fR(pINSS)+"</td></tr>"+
+    "<tr><td>INSS (Previdencia Social)</td><td style='text-align:center'>"+(sBase>0?((pINSS/sBase)*100).toFixed(2)+"%":"-")+"</td><td style='text-align:right'>-</td><td class='r' style='text-align:right'>R$ "+fR(pINSS)+"</td></tr>"+
     "<tr><td>IRRF (Imposto de Renda)</td><td style='text-align:center'>Tab. progressiva</td><td style='text-align:right'>-</td><td class='r' style='text-align:right'>R$ "+fR(pIRRF)+"</td></tr>"+
     "<tr><td>FGTS (deposito patronal)</td><td style='text-align:center'>8%</td><td class='b' style='text-align:right'>R$ "+fR(fgts)+" *</td><td style='text-align:right'>-</td></tr>"+
     "</table>"+
     "<div class='tots'>"+
-    "<div class='tb g'><div class='lbl'>Total Proventos</div><div class='tv g'>R$ "+fR(s+bonusV)+"</div></div>"+
+    "<div class='tb g'><div class='lbl'>Total Proventos</div><div class='tv g'>R$ "+fR(sBase+bonusV)+"</div></div>"+
     "<div class='tb r'><div class='lbl'>Total Descontos</div><div class='tv r'>R$ "+fR(pINSS+pIRRF)+"</div></div>"+
     "<div class='tb b'><div class='lbl'>LIQUIDO A RECEBER</div><div class='tv b'>R$ "+fR(liq)+"</div></div></div>"+
     "<p style='font-size:9px;color:#64748b;padding:4px 16px'>* FGTS depositado pelo empregador | INSS e IRRF tabelas progressivas 2025</p>"+
@@ -5342,7 +5366,7 @@ const imprimirCC = (func, empresa, cnpj, endereco, mes, ano, bonus) => {
     "<br><button class='no-print' onclick='window.print()' style='background:#1e293b;color:#fff;border:none;padding:10px 22px;border-radius:6px;cursor:pointer;font-size:13px;margin:12px'>Imprimir / PDF</button>"+
     "</body></html>");
   w.document.close();
-  addHistCC({func:{nome:func.nome,cargo:func.cargo}, empresa, cnpj, mes, ano, bonus, liquido:liq, competencia:mesNome+"/"+ano});
+  addHistCC({func:{nome:func.nome,cargo:func.cargo}, empresa, cnpj, mes, ano, bonus, diasFerias:dF, liquido:liq, competencia:mesNome+"/"+ano});
 };
 
 const ModalContracheque = ({func, onClose, showToast}) => {
@@ -5352,13 +5376,17 @@ const ModalContracheque = ({func, onClose, showToast}) => {
   const [bonus, setBonus] = useState("");
   const [aba, setAba] = useState("gerar");
   const [hist, setHist] = useState(getHistCC);
+  const [ferOver, setFerOver] = useState(null);
   if(!func) return null;
   const upE = (p) => { const n={...emp,...p}; setEmp(n); window._empresaDados=n; sb.from("configuracoes").upsert({id:"empresa",dados:n,updated_at:new Date().toISOString()}); };
   const pronto = emp.nome && emp.cnpj && emp.endereco;
   const s = Number(func.salario||0);
   const inss = (v) => { if(v<=1518) return v*0.075; if(v<=2666.68) return v*0.09; if(v<=4000.03) return v*0.12; if(v<=7786.02) return v*0.14; return 908.86; };
   const irrf = (b) => { if(b<=2259.20) return 0; if(b<=2826.65) return b*0.075-169.44; if(b<=3751.05) return b*0.15-381.44; if(b<=4664.68) return b*0.225-662.77; return b*0.275-896; };
-  const pINSS = inss(s); const pIRRF = Math.max(0,irrf(s-pINSS)); const liq = s+Number(bonus||0)-pINSS-pIRRF;
+  const autoFer = diasFeriasNoMes(func, mes, ano);
+  const dF = Math.min(30, Math.max(0, Math.round(ferOver===null ? autoFer : (Number(ferOver)||0))));
+  const sBase = dF>0 ? s/30*(30-dF) : s;
+  const pINSS = inss(sBase); const pIRRF = Math.max(0,irrf(sBase-pINSS)); const liq = sBase+Number(bonus||0)-pINSS-pIRRF;
   const fR = (v) => Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2});
   return (
     <div style={S.overlay}>
@@ -5386,18 +5414,22 @@ const ModalContracheque = ({func, onClose, showToast}) => {
               <div style={{background:"#2a2d36",borderRadius:8,padding:"12px"}}>
                 <div style={{fontWeight:700,color:"#8a8782",marginBottom:8,fontSize:11,textTransform:"uppercase"}}>Competencia</div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                  <div><FL l="Mes"/><select style={S.fi} value={mes} onChange={e=>setMes(Number(e.target.value))}>
+                  <div><FL l="Mes"/><select style={S.fi} value={mes} onChange={e=>{setMes(Number(e.target.value));setFerOver(null);}}>
                     {["Janeiro","Fevereiro","Marco","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].map((m,i)=><option key={i} value={i+1}>{m}</option>)}
                   </select></div>
-                  <FI l="Ano" v={String(ano)} set={v=>setAno(Number(v))} type="number"/>
+                  <FI l="Ano" v={String(ano)} set={v=>{setAno(Number(v));setFerOver(null);}} type="number"/>
                   <div style={{gridColumn:"1/-1"}}><FI l="Bonus (R$) - opcional" v={bonus} set={setBonus} type="number" ph="0,00"/></div>
+                  <div style={{gridColumn:"1/-1"}}>
+                    <FI l={"Dias de ferias gozados neste mes"+(autoFer>0?" (automatico: "+autoFer+")":"")} v={ferOver===null?String(autoFer):ferOver} set={v=>setFerOver(v)} type="number" ph="0"/>
+                    {dF>0&&<div style={{fontSize:11,color:"#a87840",marginTop:-4}}>O salario do mes sera pago por {30-dF} dia(s). Os {dF} dia(s) de ferias entram no pagamento de ferias.</div>}
+                  </div>
                 </div>
               </div>
               {!pronto && <div style={{background:"#f59e0b0d",border:"1px solid #f59e0b44",borderRadius:8,padding:"10px 14px",fontSize:12,color:"#a87840"}}>Preencha empresa, CNPJ e endereco para gerar.</div>}
               {pronto && s>0 && (
                 <div style={{background:"#22c55e0d",border:"1px solid #22c55e33",borderRadius:8,padding:"10px 14px",fontSize:12}}>
                   <div style={{fontWeight:700,color:"#5a8f6e",marginBottom:6}}>Previa:</div>
-                  {[["Salario bruto","#d6d3cc",s+Number(bonus||0)],["- INSS","#b46464",-pINSS],["- IRRF","#b46464",-pIRRF],["= Liquido","#5a8f6e",liq]].map(([l,c,v])=>(
+                  {[[dF>0?"Salario ("+(30-dF)+" dias trabalhados)":"Salario bruto","#d6d3cc",sBase+Number(bonus||0)],["- INSS","#b46464",-pINSS],["- IRRF","#b46464",-pIRRF],["= Liquido","#5a8f6e",liq]].map(([l,c,v])=>(
                     <div key={l} style={{display:"flex",justifyContent:"space-between",marginBottom:2}}>
                       <span style={{color:"#5a5d66"}}>{l}</span>
                       <span style={{color:c,fontWeight:700}}>R$ {fR(Math.abs(v))}</span>
@@ -5419,7 +5451,7 @@ const ModalContracheque = ({func, onClose, showToast}) => {
                     </div>
                     <div style={{textAlign:"right"}}>
                       <div style={{fontSize:14,fontWeight:800,color:"#5a8f6e"}}>R$ {fR(h.liquido||0)}</div>
-                      <button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644",marginTop:4}} onClick={()=>{setMes(h.mes);setAno(h.ano);setBonus(h.bonus||"");setAba("gerar");showToast("Dados carregados!");}} className="bs">Reemitir</button>
+                      <button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644",marginTop:4}} onClick={()=>{setMes(h.mes);setAno(h.ano);setBonus(h.bonus||"");setFerOver(h.diasFerias!=null?String(h.diasFerias):null);setAba("gerar");showToast("Dados carregados!");}} className="bs">Reemitir</button>
                     </div>
                   </div>
                 </div>
@@ -5432,11 +5464,239 @@ const ModalContracheque = ({func, onClose, showToast}) => {
           {aba==="gerar" && (
             <button style={{...S.btnPrimary,...(!pronto?{opacity:.5,cursor:"not-allowed"}:{})}} onClick={()=>{
               if(!pronto) return showToast("Preencha os dados da empresa.","erro");
-              imprimirCC(func, emp.nome, emp.cnpj, emp.endereco, mes, ano, bonus);
+              imprimirCC(func, emp.nome, emp.cnpj, emp.endereco, mes, ano, bonus, dF);
               setHist(getHistCC());
               showToast("Contracheque gerado com sucesso!");
             }} className="bp">Gerar Contracheque PDF</button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const getHistRP=()=>window._histRP||[];
+const addHistRP=async(item)=>{
+  const novo=[{...item,id:Date.now()},...getHistRP()].slice(0,100);
+  window._histRP=novo;
+  const{error}=await sb.from("configuracoes").upsert({id:"historico_recibos_func",dados:novo,updated_at:new Date().toISOString()});
+  if(error){console.error("Erro ao salvar histórico de recibos:",error);return false;}
+  return true;
+};
+const valorExtenso=(v)=>{
+  const un=["zero","um","dois","três","quatro","cinco","seis","sete","oito","nove","dez","onze","doze","treze","quatorze","quinze","dezesseis","dezessete","dezoito","dezenove"];
+  const dz=["","","vinte","trinta","quarenta","cinquenta","sessenta","setenta","oitenta","noventa"];
+  const ct=["","cento","duzentos","trezentos","quatrocentos","quinhentos","seiscentos","setecentos","oitocentos","novecentos"];
+  const ate999=(n)=>{
+    if(n===100)return "cem";
+    const c=Math.floor(n/100);const r=n%100;const p=[];
+    if(c)p.push(ct[c]);
+    if(r){if(r<20)p.push(un[r]);else{const d=Math.floor(r/10);const u=r%10;p.push(dz[d]+(u?" e "+un[u]:""));}}
+    return p.join(" e ");
+  };
+  const inteiro=(n)=>{
+    if(n===0)return "zero";
+    const mi=Math.floor(n/1000000);const mil=Math.floor((n%1000000)/1000);const r=n%1000;
+    const partes=[];
+    if(mi)partes.push(ate999(mi)+(mi===1?" milhão":" milhões"));
+    if(mil)partes.push(mil===1?"mil":ate999(mil)+" mil");
+    if(r)partes.push(ate999(r));
+    let out="";
+    partes.forEach((p,i)=>{
+      if(i===0)out=p;
+      else if(i===partes.length-1&&(r<100||r%100===0))out+=" e "+p;
+      else out+=", "+p;
+    });
+    return out;
+  };
+  const cents=Math.round(Number(v||0)*100);
+  const reais=Math.floor(cents/100);const c=cents%100;
+  if(reais===0&&c===0)return "zero real";
+  const a=reais?inteiro(reais)+(reais===1?" real":(reais%1000000===0?" de reais":" reais")):"";
+  const b=c?inteiro(c)+(c===1?" centavo":" centavos"):"";
+  return a+(a&&b?" e ":"")+b;
+};
+const ModalReciboPagto=({func,onClose,showToast})=>{
+  const [emp,setEmp]=useState(()=>window._empresaDados||{});
+  const [tipo,setTipo]=useState("13_1");
+  const [ano,setAno]=useState(new Date().getFullYear());
+  const [avos,setAvos]=useState("12");
+  const [dias,setDias]=useState("");
+  const [tipoFer,setTipoFer]=useState("venda");
+  const [valorLivre,setValorLivre]=useState("");
+  const [descLivre,setDescLivre]=useState("");
+  const [descontar,setDescontar]=useState(true);
+  const [dataPag,setDataPag]=useState(new Date().toISOString().slice(0,10));
+  const [aba,setAba]=useState("gerar");
+  const [hist,setHist]=useState(getHistRP);
+  if(!func)return null;
+  const setE=(p)=>{const n={...emp,...p};setEmp(n);window._empresaDados=n;};
+  const salvarE=()=>{sb.from("configuracoes").upsert({id:"empresa",dados:emp,updated_at:new Date().toISOString()});};
+  const pronto=!!(emp.nome&&emp.cnpj&&emp.endereco);
+  const s=Number(func.salario||0);
+  const inss=(v)=>{if(v<=1518)return v*0.075;if(v<=2666.68)return v*0.09;if(v<=4000.03)return v*0.12;if(v<=7786.02)return v*0.14;return 908.86;};
+  const irrf=(b)=>{if(b<=2259.20)return 0;if(b<=2826.65)return b*0.075-169.44;if(b<=3751.05)return b*0.15-381.44;if(b<=4664.68)return b*0.225-662.77;return b*0.275-896;};
+  const num=(x)=>Number(String(x||"").replace(/\./g,"").replace(",","."))||0;
+  const fR=(v)=>Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const esc=(t)=>String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const dataBR=(dataPag||"").split("-").reverse().join("/");
+  const calcular=()=>{
+    const av=Math.min(12,Math.max(1,Math.round(Number(avos)||12)));
+    if(tipo==="13_1"){
+      const dec=s*av/12;const v=dec/2;
+      return{titulo:"1ª parcela do 13º salário",desc:"1ª parcela do 13º salário de "+ano+" ("+av+"/12 avos)",linhas:[["1ª parcela do 13º salário ("+av+"/12)",v,0]],liq:v,valido:s>0&&v>0};
+    }
+    if(tipo==="13_2"){
+      const dec=s*av/12;const pri=dec/2;
+      const i=descontar?inss(dec):0;const r=descontar?Math.max(0,irrf(dec-i)):0;
+      return{titulo:"2ª parcela do 13º salário",desc:"2ª parcela do 13º salário de "+ano+" ("+av+"/12 avos)",linhas:[["13º salário integral ("+av+"/12)",dec,0],["(-) 1ª parcela já paga",0,pri],["INSS s/ 13º salário",0,i],["IRRF s/ 13º salário",0,r]],liq:dec-pri-i-r,valido:s>0&&dec>0};
+    }
+    if(tipo==="adiantamento"){
+      const v=num(valorLivre);
+      const d="Adiantamento"+(descLivre?" - "+descLivre:"");
+      return{titulo:"Adiantamento",desc:d,linhas:[[d,v,0]],liq:v,valido:v>0};
+    }
+    const d=Number(dias)||0;
+    const vF=s/30*d;const t3=vF/3;const tot=vF+t3;
+    const i=descontar?inss(tot):0;const r=descontar?Math.max(0,irrf(tot-i)):0;
+    return{titulo:"Férias",desc:"férias ("+d+" dia(s) - "+(tipoFer==="venda"?"venda de dias / abono pecuniário":"gozo")+")",linhas:[["Férias ("+d+" dias)",vF,0],["1/3 constitucional",t3,0],["INSS s/ férias",0,i],["IRRF s/ férias",0,r]],liq:tot-i-r,valido:s>0&&d>0};
+  };
+  const c=calcular();
+  const montarHtml=()=>{
+    const css="body{font-family:Arial,sans-serif;padding:32px;max-width:700px;margin:0 auto;color:#111;}.emp{text-align:center;font-size:12px;margin-bottom:10px;}h1{font-size:16px;border-bottom:2px solid #1e293b;padding-bottom:8px;text-align:center;}.dec{font-size:13px;line-height:1.6;text-align:justify;}table{width:100%;border-collapse:collapse;font-size:12px;margin:14px 0;}th{background:#1e293b;color:#fff;padding:7px 10px;text-align:left;}td{padding:7px 10px;border-bottom:1px solid #ddd;}.r{text-align:right;}.tot td{font-weight:700;background:#f1f5f9;}.sig{display:flex;gap:40px;margin-top:60px;}.sl{flex:1;border-top:1px solid #000;text-align:center;font-size:11px;padding-top:6px;}@media print{button{display:none;}}";
+    const linhas=c.linhas.map(l=>"<tr><td>"+esc(l[0])+"</td><td class='r'>"+(l[1]?"R$ "+fR(l[1]):"-")+"</td><td class='r'>"+(l[2]?"R$ "+fR(l[2]):"-")+"</td></tr>").join("");
+    return "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Recibo - "+esc(c.titulo)+"</title><style>"+css+"</style></head><body>"+
+      "<div class='emp'><b>"+esc(emp.nome)+"</b><br>CNPJ: "+esc(emp.cnpj)+"<br>"+esc(emp.endereco)+"</div>"+
+      "<h1>RECIBO DE PAGAMENTO - "+esc(c.titulo.toUpperCase())+"</h1>"+
+      "<p class='dec'>Eu, <b>"+esc(func.nome)+"</b>"+(func.cargo?", "+esc(func.cargo):"")+", declaro ter recebido de <b>"+esc(emp.nome)+"</b>, CNPJ "+esc(emp.cnpj)+", a importância líquida de <b>R$ "+fR(c.liq)+"</b> ("+esc(valorExtenso(c.liq))+"), referente a "+esc(c.desc)+", dando-lhe quitação pelo valor recebido.</p>"+
+      "<table><tr><th>Descrição</th><th class='r'>Proventos</th><th class='r'>Descontos</th></tr>"+linhas+
+      "<tr class='tot'><td>LÍQUIDO RECEBIDO</td><td class='r' colspan='2'>R$ "+fR(c.liq)+"</td></tr></table>"+
+      "<p style='font-size:12px'>Data do pagamento: "+esc(dataBR)+"</p>"+
+      "<div class='sig'><div class='sl'>"+esc(func.nome)+"<br>Funcionário(a)</div><div class='sl'>"+esc(emp.nome)+"<br>Empregador</div></div>"+
+      "<br><button onclick='window.print()' style='background:#1e293b;color:#fff;border:none;padding:10px 22px;border-radius:6px;cursor:pointer;margin-top:16px'>Imprimir / PDF</button></body></html>";
+  };
+  const abrirHtml=(html)=>{
+    const w=window.open("","_blank");
+    if(!w){showToast("Libere pop-ups para abrir o recibo.","erro");return false;}
+    w.document.write(html);w.document.close();return true;
+  };
+  const gerar=async()=>{
+    if(!pronto)return showToast("Preencha empresa, CNPJ e endereço.","erro");
+    if(!c.valido)return showToast("Confira os dados: valor ou dias não informados.","erro");
+    const html=montarHtml();
+    if(!abrirHtml(html))return;
+    const ok=await addHistRP({func:{id:func.id,nome:func.nome},tipo:c.titulo,desc:c.desc,liquido:c.liq,dataPag:dataPag,empresa:emp.nome,html:html,criadoEm:new Date().toISOString()});
+    setHist(getHistRP());
+    if(ok)showToast("Recibo gerado com sucesso!");
+    else showToast("Recibo aberto, mas não foi possível salvar no histórico.","erro");
+  };
+  const meus=hist.filter(h=>h.func&&(h.func.id===func.id||h.func.nome===func.nome));
+  return(
+    <div style={S.overlay}>
+      <div style={{...S.modal,maxWidth:520,maxHeight:"92vh",overflow:"hidden",display:"flex",flexDirection:"column"}} onClick={e=>e.stopPropagation()}>
+        <div style={S.modalHeader}>
+          <span style={S.modalTitle}>Recibos - {func.nome}</span>
+          <button style={S.modalClose} onClick={onClose}>X</button>
+        </div>
+        <div style={{display:"flex",gap:4,padding:"8px 16px",background:"#1e2128",borderBottom:"1px solid #0f1f35"}}>
+          {[{k:"gerar",l:"Gerar"},{k:"hist",l:"Historico ("+meus.length+")"}].map(a=>(
+            <button key={a.k} onClick={()=>setAba(a.k)} style={{...S.abaBtn,...(aba===a.k?S.abaBtnActive:{})}} className="ab">{a.l}</button>
+          ))}
+        </div>
+        <div style={{flex:1,overflowY:"auto",padding:"16px"}}>
+          {aba==="gerar"&&(
+            <div style={{display:"flex",flexDirection:"column",gap:12}}>
+              <div>
+                <FL l="Tipo de recibo"/>
+                <select style={S.fi} value={tipo} onChange={e=>setTipo(e.target.value)}>
+                  <option value="13_1">13º salário - 1ª parcela</option>
+                  <option value="13_2">13º salário - 2ª parcela</option>
+                  <option value="ferias">Férias</option>
+                  <option value="adiantamento">Adiantamento / vale</option>
+                </select>
+              </div>
+              {(tipo==="13_1"||tipo==="13_2")&&(
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                  <FI l="Ano de referência" v={String(ano)} set={v=>setAno(v)} type="number"/>
+                  <FI l="Meses trabalhados (avos)" v={avos} set={setAvos} type="number" ph="12"/>
+                </div>
+              )}
+              {tipo==="ferias"&&(
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                  <div>
+                    <FL l="Tipo"/>
+                    <select style={S.fi} value={tipoFer} onChange={e=>setTipoFer(e.target.value)}>
+                      <option value="venda">Venda de dias (abono)</option>
+                      <option value="gozo">Gozo de férias</option>
+                    </select>
+                  </div>
+                  <FI l="Quantidade de dias" v={dias} set={setDias} type="number" ph="Ex: 10"/>
+                </div>
+              )}
+              {tipo==="adiantamento"&&(
+                <div>
+                  <FI l="Valor (R$)" v={valorLivre} set={setValorLivre} ph="Ex: 500,00"/>
+                  <FI l="Descrição (opcional)" v={descLivre} set={setDescLivre} ph="Ex: adiantamento salarial de dezembro"/>
+                </div>
+              )}
+              {(tipo==="13_2"||tipo==="ferias")&&(
+                <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#8a8782"}}>
+                  <input type="checkbox" checked={descontar} onChange={e=>setDescontar(e.target.checked)}/>
+                  Descontar INSS e IRRF
+                </label>
+              )}
+              <FI l="Data do pagamento" v={dataPag} set={setDataPag} type="date"/>
+              <details open={!pronto}>
+                <summary style={{cursor:"pointer",fontSize:12,color:"#8a8782"}}>Dados da empresa{pronto?"":" (preencha para gerar)"}</summary>
+                <div style={{marginTop:8}}>
+                  <FL l="Empresa"/><input style={{...S.fi,marginBottom:8}} value={emp.nome||""} onChange={e=>setE({nome:e.target.value})} onBlur={salvarE}/>
+                  <FL l="CNPJ"/><input style={{...S.fi,marginBottom:8}} value={emp.cnpj||""} onChange={e=>setE({cnpj:e.target.value})} onBlur={salvarE}/>
+                  <FL l="Endereço"/><input style={S.fi} value={emp.endereco||""} onChange={e=>setE({endereco:e.target.value})} onBlur={salvarE}/>
+                </div>
+              </details>
+              {s<=0&&tipo!=="adiantamento"&&<div style={{background:"#f59e0b0d",border:"1px solid #f59e0b44",borderRadius:8,padding:"10px 14px",fontSize:12,color:"#a87840"}}>Este funcionário está sem salário cadastrado.</div>}
+              {c.valido&&(
+                <div style={{background:"#22c55e0d",border:"1px solid #22c55e33",borderRadius:8,padding:"10px 14px",fontSize:12}}>
+                  <div style={{fontWeight:700,color:"#5a8f6e",marginBottom:6}}>Prévia:</div>
+                  {c.linhas.map((l,i)=>(
+                    <div key={i} style={{display:"flex",justifyContent:"space-between",marginBottom:2}}>
+                      <span style={{color:"#5a5d66"}}>{l[0]}</span>
+                      <span style={{color:l[2]?"#b46464":"#d6d3cc",fontWeight:700}}>{l[2]?"- ":""}R$ {fR(l[2]||l[1])}</span>
+                    </div>
+                  ))}
+                  <div style={{display:"flex",justifyContent:"space-between",marginTop:6,paddingTop:6,borderTop:"1px solid #22c55e33"}}>
+                    <span style={{color:"#5a8f6e",fontWeight:700}}>= Líquido</span>
+                    <span style={{color:"#5a8f6e",fontWeight:700}}>R$ {fR(c.liq)}</span>
+                  </div>
+                  <div style={{marginTop:6,color:"#5a5d66"}}>{valorExtenso(c.liq)}</div>
+                </div>
+              )}
+            </div>
+          )}
+          {aba==="hist"&&(
+            <div>
+              {meus.length===0&&<div style={S.empty}>Nenhum recibo gerado ainda.</div>}
+              {meus.map(h=>(
+                <div key={h.id} style={{...S.card,marginBottom:10,padding:"10px 14px"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+                    <div>
+                      <div style={{fontWeight:700,color:"#d6d3cc"}}>{h.tipo}</div>
+                      <div style={{fontSize:11,color:"#5a5d66"}}>{h.desc}</div>
+                      <div style={{fontSize:11,color:"#5a5d66"}}>Pago em {(h.dataPag||"").split("-").reverse().join("/")}</div>
+                    </div>
+                    <div style={{textAlign:"right"}}>
+                      <div style={{fontWeight:700,color:"#5a8f6e"}}>R$ {fR(h.liquido)}</div>
+                      <button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644",marginTop:4}} onClick={()=>abrirHtml(h.html)} className="bs">Abrir</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={S.modalFooter}>
+          <button style={S.btnSec} onClick={onClose} className="bs">Fechar</button>
+          {aba==="gerar"&&<button style={{...S.btnPrimary,...(!pronto||!c.valido?{opacity:.5,cursor:"not-allowed"}:{})}} onClick={gerar} className="bp">Gerar Recibo</button>}
         </div>
       </div>
     </div>
@@ -5473,7 +5733,7 @@ const imprimirRelPessoal = (funcs, fC) => {
 };
 
 const reimprimirCronogramaArquivado = (reg, func) => {
-  const fR3 = (v) => Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2});
+  const fR3 = (v) => Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const w = window.open("","_blank");
   const css = "body{font-family:Arial,sans-serif;padding:32px;max-width:700px;margin:0 auto;}h1{font-size:16px;border-bottom:2px solid #1e293b;padding-bottom:8px;}table{width:100%;border-collapse:collapse;font-size:12px;margin:12px 0;}th{background:#1e293b;color:#fff;padding:7px 10px;text-align:left;}td{padding:6px 10px;border-bottom:1px solid #eee;}.b{font-weight:800;}.tot{background:#f0f0f0;}@media print{button{display:none;}}";
   const linhas = (reg.itens||[]).map(it => "<tr><td>"+new Date(it.data+"T12:00:00").toLocaleDateString("pt-BR")+"</td><td>"+it.evento+"</td><td>"+(it.valor!=null?"R$ "+fR3(it.valor):"-")+"</td></tr>").join("");
@@ -5539,6 +5799,7 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
   const [nomeO, setNomeO]   = useState("");
   const [addO,  setAddO]    = useState(false);
   const [funcCC, setFuncCC] = useState(null);
+  const [funcRP, setFuncRP] = useState(null);
   const [modalFerias, setModalFerias] = useState(null);
 
   const ano   = custos.ano  || new Date().getFullYear();
@@ -5664,21 +5925,25 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
       const diaUlt = new Date(ano,mes,diasNoMesF(ano,mes));
       let diasFerias = 0;
       periodos.forEach(p => { diasFerias += sobrepoe(diaUm,diaUlt,p.dIni,p.dFim); });
-      const valorMes = Math.max(0, salario - diario*diasFerias);
+      const diasDedutiveis = diasFerias >= diasNoMesF(ano,mes) ? 30 : Math.min(30, diasFerias);
+      const valorMes = Math.max(0, salario - diario*diasDedutiveis);
 
       const payCursor = new Date(ano, mes+1, 1);
       const payAno = payCursor.getFullYear(), payMes = payCursor.getMonth();
       const payDiaUm = new Date(payAno,payMes,1);
       const payDiaUlt = new Date(payAno,payMes,diasNoMesF(payAno,payMes));
-      const periodosNoMesPag = periodos.filter(p => sobrepoe(payDiaUm,payDiaUlt,p.dIni,p.dFim) > 0);
-      let dataPag;
-      if(periodosNoMesPag.length > 0){
-        dataPag = periodosNoMesPag.reduce((max,p) => p.dRetorno > max ? p.dRetorno : max, periodosNoMesPag[0].dRetorno);
-      } else {
-        dataPag = new Date(payAno, payMes, diaPag);
+      let dataPag = new Date(payAno, payMes, Math.min(diaPag, diasNoMesF(payAno,payMes)));
+      let voltas = 0;
+      let moveu = true;
+      while(moveu && voltas < 6){
+        moveu = false;
+        voltas++;
+        for(const p of periodos){
+          if(dataPag >= p.dIni && dataPag <= p.dFim){ dataPag = p.dRetorno; moveu = true; }
+        }
       }
-      const diasTrabalhados = diasNoMesF(ano,mes) - diasFerias;
-      itens.push({data:dataPag, evento:"Salario de "+nomeMesF(ano,mes)+(diasFerias>0?" ("+diasTrabalhados+" dias)":" (integral)"), valor:valorMes, tipo:"salario"});
+      const diasTrabalhados = 30 - diasDedutiveis;
+      itens.push({data:dataPag, evento:"Salario de "+nomeMesF(ano,mes)+(diasFerias>0?" ("+diasTrabalhados+" dias, base 30)":" (integral)"), valor:valorMes, tipo:"salario"});
 
       cursor = new Date(ano, mes+1, 1);
     }
@@ -5861,6 +6126,8 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                           onClick={() => setFuncCC(f)} className="bs">Contracheque</button>
                         <button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e33"}}
                           onClick={() => setModalFerias({func:f, dias:"", tipo:"venda", obs:""})} className="bs">Ferias</button>
+                        <button style={{...S.btnSm,color:"#7a6aaa",borderColor:"#8b5cf633"}}
+                          onClick={() => setFuncRP(f)} className="bs">Recibos</button>
                         <button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b33"}}
                           onClick={() => atualizarSM(f)} className="bs">Atualizar SM</button>
                         <button style={{...S.btnSm,...S.btnDang}} onClick={() => {
@@ -6142,7 +6409,7 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                 const periodos = modalFerias.periodos && modalFerias.periodos.length>0 ? modalFerias.periodos : [{inicio:"",dias:""}];
                 const {itens,totalPago} = calcCronograma(modalFerias.func, periodos, !!modalFerias.incluir13, modalFerias.descontarInss!==false);
                 if(itens.length===0) return showToast("Informe ao menos um periodo.","erro");
-                const fR3=(v)=>Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2});
+                const fR3=(v)=>Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
                 const w=window.open("","_blank");
                 const css3="body{font-family:Arial,sans-serif;padding:32px;max-width:700px;margin:0 auto;}h1{font-size:16px;border-bottom:2px solid #1e293b;padding-bottom:8px;}table{width:100%;border-collapse:collapse;font-size:12px;margin:12px 0;}th{background:#1e293b;color:#fff;padding:7px 10px;text-align:left;}td{padding:6px 10px;border-bottom:1px solid #eee;}.b{font-weight:800;}.tot{background:#f0f0f0;}@media print{button{display:none;}}";
                 const linhas=itens.map(it=>"<tr><td>"+it.data.toLocaleDateString("pt-BR")+"</td><td>"+it.evento+"</td><td>"+(it.valor!=null?"R$ "+fR3(it.valor):"-")+"</td></tr>").join("");
@@ -6178,6 +6445,7 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
         </div>
       )}
       <ModalContracheque func={funcCC} onClose={() => setFuncCC(null)} showToast={showToast}/>
+      <ModalReciboPagto func={funcRP} onClose={() => setFuncRP(null)} showToast={showToast}/>
 
     </div>
   );
