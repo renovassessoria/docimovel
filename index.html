@@ -189,7 +189,201 @@ input,select,textarea{font-size:16px!important;}
 <script type="text/babel">
 const {useState,useEffect,useMemo,useRef,useCallback} = React;
 const {createClient} = supabase;
-const sb = createClient("https://dnykryfwvylivzfetjko.supabase.co","sb_publishable_Ep1D6wtOw9z3GtEFc-4WiA_LhO_3aYn");
+const SUPA_URL = "https://dnykryfwvylivzfetjko.supabase.co";
+const SUPA_KEY = "sb_publishable_Ep1D6wtOw9z3GtEFc-4WiA_LhO_3aYn";
+const sbReal = createClient(SUPA_URL,SUPA_KEY);
+const ADMIN_EMAIL = "renov.assessoria@hotmail.com";
+const AREAS = [
+  {k:"dashboard",l:"Dashboard"},{k:"clientes",l:"Clientes"},{k:"servicos",l:"Serviços"},{k:"judicial",l:"Judicial"},
+  {k:"alertas",l:"Alertas"},{k:"diligencias_all",l:"Diligências"},{k:"agenda",l:"Agenda"},
+  {k:"financeiro",l:"Financeiro",s:1},{k:"relatorios",l:"Relatórios",s:1},{k:"captacao",l:"CRM"},
+  {k:"usuarios",l:"Usuários",s:1},{k:"custos",l:"Custos",s:1}
+];
+const _perm = (v,c,e,x) => ({ver:!!v,criar:!!c,editar:!!e,excluir:!!x});
+const _permsDe = (fn) => { const o={}; AREAS.forEach(a=>{o[a.k]=fn(a.k);}); return o; };
+const DEFAULT_PERFIS = {
+  admin:{nome:"Administrador",fixo:true,perms:_permsDe(()=>_perm(1,1,1,1))},
+  gerente:{nome:"Gerente",perms:_permsDe(k=>["usuarios","custos"].includes(k)?_perm(0,0,0,0):(["dashboard","alertas","relatorios"].includes(k)?_perm(1,0,0,0):_perm(1,1,1,0)))},
+  operador:{nome:"Operador",perms:_permsDe(k=>["financeiro","relatorios","usuarios","custos"].includes(k)?_perm(0,0,0,0):(["dashboard","alertas"].includes(k)?_perm(1,0,0,0):_perm(1,1,1,0)))},
+  leitura:{nome:"Somente leitura",perms:_permsDe(k=>["financeiro","relatorios","usuarios","custos"].includes(k)?_perm(0,0,0,0):_perm(1,0,0,0))}
+};
+const mesclarPerfis = (cfg) => {
+  const base = {};
+  Object.keys(DEFAULT_PERFIS).forEach(k=>{base[k]=DEFAULT_PERFIS[k];});
+  const o = cfg && cfg.perfis;
+  if(o) Object.keys(o).forEach(k=>{
+    if(k==="admin") return;
+    const p = o[k];
+    if(p && p.perms){
+      const perms = {};
+      AREAS.forEach(a=>{const x=p.perms[a.k]||{};perms[a.k]=_perm(x.ver,x.criar,x.editar,x.excluir);});
+      base[k] = {nome:p.nome||(DEFAULT_PERFIS[k]&&DEFAULT_PERFIS[k].nome)||k,perms};
+    }
+  });
+  return base;
+};
+const _seg = {perfil:"leitura",perfis:null,email:"",authUntil:0,falhas:0,bloqueadoAte:0,toast:null,ui:null};
+const segPerfis = () => _seg.perfis || DEFAULT_PERFIS;
+const segPode = (area,acao) => {
+  if(_seg.perfil==="admin") return true;
+  const p = segPerfis()[_seg.perfil];
+  const a = p && p.perms && p.perms[area];
+  return !!(a && a[acao]);
+};
+const segPodeAlgum = (areas,acao) => (Array.isArray(areas)?areas:[areas]).some(a=>segPode(a,acao));
+const AREA_ROTULO = (k) => (AREAS.find(a=>a.k===k)||{l:k}).l;
+const perfilInfo = (k) => {
+  const p = segPerfis()[k];
+  const base = typeof PERFS!=="undefined" ? PERFS[k] : null;
+  return {l:(p&&p.nome)||(base&&base.l)||k||"-",c:(base&&base.c)||"#7a6aaa"};
+};
+const TABELA_AREA = {
+  clientes:["clientes"],servicos:["servicos","judicial"],diligencias:["diligencias_all","servicos"],
+  pagamentos_processo:["servicos","financeiro"],recebimentos:["financeiro"],pagamentos:["financeiro"],
+  colaboradores:["financeiro","custos"],agenda:["agenda"],leads:["captacao"],usuarios:["usuarios"],alertas:["alertas"]
+};
+const CONFIG_AREA = {
+  custos:["custos"],empresa:["custos","financeiro","servicos"],gmail_remetentes:["alertas"],
+  historico_contracheques:["custos"],historico_recibos_func:["custos"],historico_recibos:["servicos","financeiro"],
+  metas:["financeiro","relatorios"],snapshots:["relatorios","financeiro"]
+};
+const CONFIG_ADMIN = ["permissoes_perfis","trava_exclusao"];
+const _segAvisar = (msg) => { try{ if(_seg.toast) _seg.toast(msg,"erro"); }catch(e){} };
+const segLog = (acao,detalhes) => { try{ regLog("seguranca",acao,detalhes); }catch(e){} };
+const _segIds = (args) => {
+  const a = args && args[0];
+  const arr = Array.isArray(a) ? a : [a];
+  return arr.map(x=>x&&x.id).filter(Boolean);
+};
+const _segMsgPermissao = (tabela,acao,args) => {
+  if(_seg.perfil==="admin") return null;
+  const nec = acao==="insert"?["criar"]:acao==="update"?["editar"]:acao==="upsert"?["criar","editar"]:["excluir"];
+  let areas = TABELA_AREA[tabela];
+  if(tabela==="configuracoes"){
+    const ids = _segIds(args);
+    if(ids.some(i=>CONFIG_ADMIN.includes(i))) return "Somente o Administrador pode alterar as configurações de segurança.";
+    areas = ids.length ? ids.reduce((acc,i)=>acc.concat(CONFIG_AREA[i]||AREAS.map(a=>a.k)),[]) : AREAS.map(a=>a.k);
+  }
+  if(!areas) return null;
+  if(nec.some(n=>segPodeAlgum(areas,n))) return null;
+  const verbo = {criar:"cadastrar",editar:"editar",excluir:"excluir"}[nec[nec.length-1]];
+  return "Sem permissão para "+verbo+" em "+AREA_ROTULO(areas[0])+". A alteração NÃO foi salva.";
+};
+const segTravaAtiva = async () => {
+  try{
+    const {data} = await sbReal.from("configuracoes").select("dados").eq("id","trava_exclusao").maybeSingle();
+    return !!(data && data.dados && data.dados.ativa);
+  }catch(e){ return false; }
+};
+const segVerificarSenha = async (senha) => {
+  if(Date.now()<_seg.bloqueadoAte){
+    return {ok:false,bloqueado:true,msg:"Muitas tentativas. Aguarde "+Math.ceil((_seg.bloqueadoAte-Date.now())/60000)+" min."};
+  }
+  if(!_seg.email) return {ok:false,msg:"Não foi possível identificar o usuário logado."};
+  try{
+    const c = createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"docimovel-verif"}});
+    const {error} = await c.auth.signInWithPassword({email:_seg.email,password:senha});
+    if(!error){ _seg.falhas = 0; return {ok:true}; }
+    _seg.falhas++;
+    if(_seg.falhas>=3){
+      _seg.falhas = 0;
+      _seg.bloqueadoAte = Date.now()+5*60000;
+      segLog("bloqueou","Senha incorreta 3 vezes ao tentar excluir. Exclusões bloqueadas por 5 minutos.");
+      return {ok:false,bloqueado:true,msg:"Senha incorreta 3 vezes. Exclusões bloqueadas por 5 minutos."};
+    }
+    segLog("bloqueou","Senha incorreta ao tentar excluir.");
+    return {ok:false,msg:"Senha incorreta. Restam "+(3-_seg.falhas)+" tentativa(s)."};
+  }catch(e){
+    return {ok:false,msg:"Não foi possível verificar a senha. Verifique a conexão."};
+  }
+};
+const pedirExclusao = async (cfg) => {
+  const area = cfg && cfg.area;
+  if(area && !segPodeAlgum(area,"excluir")){
+    _segAvisar("Sem permissão para excluir em "+AREA_ROTULO(Array.isArray(area)?area[0]:area)+".");
+    segLog("bloqueou","Sem permissão para excluir: "+(cfg.titulo||""));
+    return false;
+  }
+  if(await segTravaAtiva()){
+    _segAvisar("Exclusões bloqueadas: a trava geral está ligada (Usuários, aba Segurança).");
+    segLog("bloqueou","Exclusão bloqueada pela trava geral: "+(cfg.titulo||""));
+    return false;
+  }
+  if(!_seg.ui) return false;
+  const ok1 = await _seg.ui.confirmar(cfg);
+  if(!ok1) return false;
+  const ok2 = await _seg.ui.senha({});
+  if(!ok2) return false;
+  _seg.authUntil = Date.now()+45000;
+  return true;
+};
+const _segChecar = async (tabela,acao,args) => {
+  if(tabela==="logs") return {ok:true};
+  if(acao==="delete"){
+    if(await segTravaAtiva()){
+      _segAvisar("Exclusões bloqueadas: a trava geral está ligada (Usuários, aba Segurança).");
+      segLog("bloqueou","Exclusão bloqueada pela trava geral em "+tabela);
+      return {ok:false,msg:"Exclusões bloqueadas pela trava geral."};
+    }
+    if(Date.now()<_seg.authUntil) return {ok:true};
+    const msgP = _segMsgPermissao(tabela,acao,args);
+    if(msgP){ _segAvisar(msgP); segLog("bloqueou",msgP+" ("+tabela+")"); return {ok:false,msg:msgP}; }
+    if(!_seg.ui) return {ok:false,msg:"Confirmação de senha indisponível."};
+    const ok = await _seg.ui.senha({aviso:"Há uma exclusão em andamento ("+tabela+")."});
+    if(!ok) return {ok:false,msg:"Exclusão cancelada."};
+    _seg.authUntil = Date.now()+45000;
+    return {ok:true};
+  }
+  const msg = _segMsgPermissao(tabela,acao,args);
+  if(msg){ _segAvisar(msg); segLog("bloqueou",msg+" ("+tabela+")"); return {ok:false,msg}; }
+  return {ok:true};
+};
+const _segEnvolver = (b,estado) => {
+  const px = new Proxy(b,{
+    get(t,p){
+      if(p==="then"){
+        return (res,rej)=>{
+          if(!estado.checagem) estado.checagem = _segChecar(estado.tabela,estado.acao,estado.args);
+          return estado.checagem.then(r=>{
+            if(r.ok) return Promise.resolve(b).then(res,rej);
+            return res({data:null,error:{message:r.msg}});
+          },rej);
+        };
+      }
+      const v = t[p];
+      if(typeof v==="function"){
+        return (...a)=>{
+          const r = v.apply(t,a);
+          if(r===t) return px;
+          if(r && typeof r==="object" && typeof r.then==="function") return _segEnvolver(r,estado);
+          return r;
+        };
+      }
+      return v;
+    }
+  });
+  return px;
+};
+const sb = new Proxy(sbReal,{
+  get(t,p){
+    if(p==="from"){
+      return (tabela)=>{
+        const q = t.from(tabela);
+        return new Proxy(q,{
+          get(qt,qp){
+            if(qp==="insert"||qp==="update"||qp==="upsert"||qp==="delete"){
+              return (...a)=>_segEnvolver(qt[qp](...a),{tabela,acao:qp,args:a,checagem:null});
+            }
+            const v = qt[qp];
+            return typeof v==="function" ? v.bind(qt) : v;
+          }
+        });
+      };
+    }
+    const v = t[p];
+    return typeof v==="function" ? v.bind(t) : v;
+  }
+});
 const RENOV_LOGO = "";
 const NOME_EMPRESA = (window._empresaDados&&window._empresaDados.nome)||"Seu Escritorio";
 const CNPJ_EMPRESA = (window._empresaDados&&window._empresaDados.cnpj)||"";
@@ -231,6 +425,58 @@ const NAV_BASE=[
   {k:"usuarios",i:"⊕",l:"Usuários",restrito:true},
   {k:"custos",i:"▤",l:"Custos",restrito:true},
 ];
+const SegHost = () => {
+  const [dlg,setDlg] = useState(null);
+  const [senha,setSenha] = useState("");
+  const [erro,setErro] = useState("");
+  const [ocupado,setOcupado] = useState(false);
+  const ref = useRef(null);
+  useEffect(()=>{
+    _seg.ui = {
+      confirmar:(cfg)=>new Promise(res=>{ref.current=res;setSenha("");setErro("");setDlg({tipo:"confirmar",cfg:cfg||{}});}),
+      senha:(cfg)=>new Promise(res=>{ref.current=res;setSenha("");setErro("");setDlg({tipo:"senha",cfg:cfg||{}});})
+    };
+    return ()=>{_seg.ui=null;};
+  },[]);
+  const fechar = (v)=>{ const r=ref.current; ref.current=null; setDlg(null); setSenha(""); setErro(""); setOcupado(false); if(r) r(v); };
+  const confirmarSenha = async ()=>{
+    if(ocupado) return;
+    if(!senha){ setErro("Digite a sua senha."); return; }
+    setOcupado(true);
+    const r = await segVerificarSenha(senha);
+    if(r.ok){ fechar(true); return; }
+    setOcupado(false); setSenha(""); setErro(r.msg||"Senha incorreta.");
+    if(r.bloqueado){ setTimeout(()=>fechar(false),1800); }
+  };
+  if(!dlg) return null;
+  const caixa = {background:"#1c1f24",border:"1px solid #2f333a",borderRadius:14,padding:22,width:"100%",maxWidth:400,boxShadow:"0 10px 40px rgba(0,0,0,0.6)"};
+  const fundo = {position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:5000,display:"flex",alignItems:"center",justifyContent:"center",padding:16};
+  const cfg = dlg.cfg;
+  if(dlg.tipo==="confirmar") return (
+    <div style={fundo}><div style={caixa}>
+      <div style={{fontSize:30,textAlign:"center",marginBottom:6}}>⚠️</div>
+      <div style={{fontSize:16,fontWeight:700,color:"#d6d3cc",textAlign:"center",marginBottom:8}}>{cfg.titulo||"Excluir"}</div>
+      <div style={{fontSize:13,color:"#8a8782",textAlign:"center",lineHeight:1.6,marginBottom:18}}>{cfg.texto||"Esta ação é permanente e não pode ser desfeita."}</div>
+      <div style={{display:"flex",gap:10}}>
+        <button style={{...S.btnSm,flex:1,padding:"11px 0"}} onClick={()=>fechar(false)} className="bs">Cancelar</button>
+        <button style={{...S.btnSm,...S.btnDang,flex:1,padding:"11px 0"}} onClick={()=>fechar(true)} className="bs" data-seg="continuar">Continuar</button>
+      </div>
+    </div></div>
+  );
+  return (
+    <div style={fundo}><div style={caixa}>
+      <div style={{fontSize:30,textAlign:"center",marginBottom:6}}>🔒</div>
+      <div style={{fontSize:16,fontWeight:700,color:"#d6d3cc",textAlign:"center",marginBottom:8}}>Confirme com a sua senha</div>
+      <div style={{fontSize:13,color:"#8a8782",textAlign:"center",lineHeight:1.6,marginBottom:14}}>{cfg.aviso?cfg.aviso+" ":""}Digite a senha de login de {_seg.email||"quem está logado"} para excluir.</div>
+      <input type="password" autoFocus value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")confirmarSenha();}} placeholder="Senha" style={{...S.fi,marginBottom:8}} data-seg="senha"/>
+      {erro&&<div style={{fontSize:12,color:"#b46464",marginBottom:8}} data-seg="erro">{erro}</div>}
+      <div style={{display:"flex",gap:10,marginTop:6}}>
+        <button style={{...S.btnSm,flex:1,padding:"11px 0"}} onClick={()=>fechar(false)} className="bs">Cancelar</button>
+        <button style={{...S.btnSm,...S.btnDang,flex:1,padding:"11px 0",opacity:ocupado?0.6:1}} onClick={confirmarSenha} className="bs" data-seg="excluir">{ocupado?"Verificando...":"Excluir"}</button>
+      </div>
+    </div></div>
+  );
+};
 const NAV=NAV_BASE; // filtrado no componente por perfil
 
 const td=()=>new Date().toISOString().slice(0,10);
@@ -802,6 +1048,7 @@ const AppContent=({session})=>{
   const [searchC,setSearchC]=useState("");
   const [searchS,setSearchS]=useState("");
   const [perfilUser,setPerfilUser]=useState("operador");
+  const [segV,setSegV]=useState(0);
   const [alertas,setAlertas]=useState([]);
   const [mostrarAvisoInativ,setMostrarAvisoInativ]=useState(false);
   const [logs,setLogs]=useState([]);
@@ -811,6 +1058,13 @@ const AppContent=({session})=>{
   const timerAvisoRef=useRef(null);
 
   const showToast=(msg,tipo="ok")=>{setToast({msg,tipo});setTimeout(()=>setToast(null),3000);};
+  _seg.toast=showToast;
+  _seg.refresh=()=>setSegV(v=>v+1);
+  const _areaTela=(k)=>k==="andamento"?"servicos":k;
+  const NAVV=NAV.filter(n=>segPode(_areaTela(n.k),"ver"));
+  useEffect(()=>{
+    if(!segPode(_areaTela(tela),"ver")){const p=NAVV[0];if(p)setTela(p.k);}
+  },[segV,tela]);
   const resetarTimerInativ=useCallback(()=>{
     setMostrarAvisoInativ(false);
     clearTimeout(timerInativRef.current);
@@ -818,7 +1072,11 @@ const AppContent=({session})=>{
     timerAvisoRef.current=setTimeout(()=>setMostrarAvisoInativ(true),58*60*1000);
     timerInativRef.current=setTimeout(()=>sb.auth.signOut(),60*60*1000);
   },[]);
-  const abrirModal=(k,d={})=>setModais(m=>({...m,[k]:d}));
+  const abrirModal=(k,d={})=>{
+    const _ar={cliente:"clientes",servico:"servicos",rec:"financeiro",pag:"financeiro",usuario:"usuarios"}[k];
+    if(_ar){const _ac=d&&d.id?"editar":"criar";if(!segPode(_ar,_ac)){showToast("Sem permissão para "+(_ac==="criar"?"cadastrar":"editar")+" em "+AREA_ROTULO(_ar)+".","erro");return;}}
+    setModais(m=>({...m,[k]:d}));
+  };
   const fecharModal=(k)=>setModais(m=>({...m,[k]:null}));
 
   useEffect(()=>{
@@ -843,6 +1101,18 @@ const AppContent=({session})=>{
       // Detectar perfil do usuário logado
       const userMeta=session?.user?.user_metadata;
       setPerfilUser(userMeta?.perfil||"admin");
+      try{
+        const _em=(session?.user?.email||"").toLowerCase();
+        const _row=(u.data||[]).find(x=>x.id===session?.user?.id);
+        let _cfgP=null;
+        try{const{data:_pp}=await sbReal.from("configuracoes").select("dados").eq("id","permissoes_perfis").maybeSingle();_cfgP=_pp?.dados||null;}catch(e){}
+        const _mapa=mesclarPerfis(_cfgP);
+        let _pf=_row&&_row.perfil?_row.perfil:(_em===ADMIN_EMAIL?"admin":"leitura");
+        if(_em===ADMIN_EMAIL)_pf="admin";
+        if(!_mapa[_pf])_pf="leitura";
+        _seg.perfis=_mapa;_seg.perfil=_pf;_seg.email=_em;_seg.cfgBruta=_cfgP;
+        setSegV(v=>v+1);
+      }catch(e){}
       if(l.data)setLeads(l.data);
       // Carregar agenda do Supabase
       try{const{data:agData}=await sb.from("agenda").select("*").order("data",{ascending:true});if(agData)setAgenda(agData);}catch(e){}
@@ -1088,7 +1358,8 @@ const AppContent=({session})=>{
   };
 
   const salvarUser=async(form)=>{
-    await sb.from("usuarios").update({nome:form.nome,cargo:form.cargo,perfil:form.perfil,ativo:form.ativo}).eq("id",form.id);
+    const{error:errUsr}=await sb.from("usuarios").update({nome:form.nome,cargo:form.cargo,perfil:form.perfil,ativo:form.ativo}).eq("id",form.id);
+    if(errUsr){showToast("Erro ao salvar usuário: "+errUsr.message,"erro");return;}
     setUsuarios(prev=>prev.map(u=>u.id===form.id?{...u,...form}:u));
     fecharModal("usuario");showToast("Usuário atualizado com sucesso!");regLog("usuarios","editou",form.nome,form.id);
   };
@@ -1223,7 +1494,7 @@ const AppContent=({session})=>{
           </div>
         </div>
         <nav style={{padding:"12px 8px",display:"flex",flexDirection:"column",gap:2,flex:1}}>
-          {NAV.map(n=>{let badge=0;if(n.k==="andamento")badge=diligVenc.length+diligHoje.length;if(n.k==="captacao")badge=leadsN;if(n.k==="servicos")badge=orcA;if(n.k==="alertas")badge=alertas.filter(a=>!a.lido).length;return<button key={n.k} onClick={()=>{setTela(n.k);setServicoAberto(null);setProcessoAberto(null);}} style={{...S.navItem,...(tela===n.k?S.navActive:{})}} className="ni"><span style={{minWidth:18,display:"flex",alignItems:"center",justifyContent:"center"}}>{ICONS[n.k]||n.i}</span><span>{n.l}</span>{badge>0&&<span style={{marginLeft:"auto",background:"#b46464",color:"#fff",borderRadius:999,fontSize:10,fontWeight:700,minWidth:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{badge}</span>}</button>;})}
+          {NAVV.map(n=>{let badge=0;if(n.k==="andamento")badge=diligVenc.length+diligHoje.length;if(n.k==="captacao")badge=leadsN;if(n.k==="servicos")badge=orcA;if(n.k==="alertas")badge=alertas.filter(a=>!a.lido).length;return<button key={n.k} onClick={()=>{setTela(n.k);setServicoAberto(null);setProcessoAberto(null);}} style={{...S.navItem,...(tela===n.k?S.navActive:{})}} className="ni"><span style={{minWidth:18,display:"flex",alignItems:"center",justifyContent:"center"}}>{ICONS[n.k]||n.i}</span><span>{n.l}</span>{badge>0&&<span style={{marginLeft:"auto",background:"#b46464",color:"#fff",borderRadius:999,fontSize:10,fontWeight:700,minWidth:18,height:18,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{badge}</span>}</button>;})}
         </nav>
         <div style={{padding:"12px 14px",borderTop:"1px solid #232629",display:"flex",flexDirection:"column",gap:5}}>
           <div style={{display:"flex",alignItems:"center",gap:6}}><span style={{color:"#5a8f6e"}}>◉</span><span style={{fontSize:11,color:"#4a4d56"}}>{clientes.length} clientes</span></div>
@@ -1273,7 +1544,7 @@ const AppContent=({session})=>{
 
       {/* MENU INFERIOR (somente celular) */}
       <nav className="app-bottombar">
-        {[["dashboard","Início"],["clientes","Clientes"],["servicos","Serviços"],["judicial","Judicial"]].map(([k,l])=>{
+        {[["dashboard","Início"],["clientes","Clientes"],["servicos","Serviços"],["judicial","Judicial"]].filter(([k])=>segPode(k,"ver")).map(([k,l])=>{
           const ativo=tela===k&&!maisAberto;
           const badge=k==="servicos"?orcA:0;
           return(
@@ -1303,7 +1574,7 @@ const AppContent=({session})=>{
           <div style={{position:"fixed",left:0,right:0,bottom:"calc(58px + env(safe-area-inset-bottom))",background:"#1e2128",borderTop:"1px solid #2a2d36",borderRadius:"20px 20px 0 0",padding:"14px 14px 16px",zIndex:161,maxHeight:"70vh",overflowY:"auto"}}>
             <div style={{width:36,height:4,background:"#3a3d46",borderRadius:2,margin:"0 auto 14px"}}/>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
-              {NAV.filter(n=>!["dashboard","clientes","servicos","judicial"].includes(n.k)).map(n=>{
+              {NAVV.filter(n=>!["dashboard","clientes","servicos","judicial"].includes(n.k)).map(n=>{
                 let badge=0;
                 if(n.k==="captacao")badge=leadsN;
                 if(n.k==="alertas")badge=alertas.filter(a=>!a.lido).length;
@@ -1334,6 +1605,7 @@ const AppContent=({session})=>{
       {modais.servico&&<ModalServico inicial={modais.servico} clientes={clientes} onSave={salvarServico} onClose={()=>fecharModal("servico")}/>}
       {modais.rec&&<ModalLanc titulo={modais.rec.id?"Editar Recebimento":"Novo Recebimento"} form={modais.rec} setForm={f=>setModais(m=>({...m,rec:f}))} cats={["Honorários","Entrada de honorários","Complemento de honorários","Diligência extra","Outros"]} onSave={()=>salvarRec(modais.rec)} onClose={()=>fecharModal("rec")} cor="#5a8f6e" showC/>}
       {modais.pag&&<ModalLanc titulo={modais.pag.id?"Editar Pagamento":"Novo Pagamento"} form={modais.pag} setForm={f=>setModais(m=>({...m,pag:f}))} cats={["Taxa de cartório","ITBI","ITCMD","IR","Administrativa","Diligência","Material","Folha de Pagamento","Outros"]} onSave={()=>salvarPag(modais.pag)} onClose={()=>fecharModal("pag")} cor="#b46464" colaboradores={colaboradores}/>}
+      <SegHost/>
       {modais.usuario&&<ModalUsuario inicial={modais.usuario} onSave={salvarUser} onClose={()=>fecharModal("usuario")}/>}
       {printData&&<PrintProtocolo servico={printData} cliente={clientes.find(c=>c.id===printData.clienteId)} onClose={()=>setPrintData(null)}/>}
       {reciboData&&<Recibo data={reciboData} onClose={()=>setReciboData(null)} clientes={clientes}/>}
@@ -1692,7 +1964,7 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
                   <div style={{display:"flex",gap:6,marginTop:9,justifyContent:"flex-end"}}>
                     <button style={{...S.btnSm,padding:"7px 12px"}} onClick={()=>abrirModal("cliente",{...c})} className="bs">Editar</button>
                     {sb&&<button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{
-                      if(window.confirm("Excluir cliente "+c.nome+"? Esta acao e permanente.")){
+                      if(await pedirExclusao({area:"clientes",titulo:"Excluir cliente "+c.nome+"?"})){
                         if(sb){await sb.from("clientes").delete().eq("id",c.id);regLog("clientes","excluiu",c.nome,c.id);}
                         setClientes(prev=>prev.filter(x=>x.id!==c.id));
                         if(showToast)showToast("Cliente excluído com sucesso!");
@@ -1732,7 +2004,7 @@ const TelaClientes=({clientes,servicos,search,setSearch,abrirModal,setClientes,s
                     <td style={S.td}>
                       <button style={S.btnSm} onClick={()=>abrirModal("cliente",{...c})} className="bs">Editar</button>
                       {sb&&<button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{
-                        if(window.confirm("Excluir cliente "+c.nome+"? Esta acao e permanente.")){
+                        if(await pedirExclusao({area:"clientes",titulo:"Excluir cliente "+c.nome+"?"})){
                           if(sb){await sb.from("clientes").delete().eq("id",c.id);regLog("clientes","excluiu",c.nome,c.id);}
                           setClientes(prev=>prev.filter(x=>x.id!==c.id));
                           if(showToast)showToast("Cliente excluído com sucesso!");
@@ -1791,11 +2063,11 @@ const TelaServicos=({servicos,search,setSearch,cn,abrirModal,abrirServico,setPri
       <div style={{display:"flex",gap:6,marginTop:9,justifyContent:"flex-end"}} onClick={e=>e.stopPropagation()}>
         <button style={{...S.btnSm,padding:"7px 12px"}} onClick={()=>abrirServico(s)} className="bs">Abrir</button>
         <button style={{...S.btnSm,padding:"7px 12px",color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button>
-        <button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button>
+        <button style={{...S.btnSm,...S.btnDang,padding:"7px 12px"}} onClick={async()=>{if(await pedirExclusao({area:"servicos",titulo:"Excluir este serviço?",texto:"Todos os dados do serviço (diligências, pagamentos) serão apagados. Esta ação é permanente."})){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button>
       </div>
     </div>
   );
-  const renderLinha=(s)=>(<tr key={s.id} style={S.tr} className="tr"><td style={S.td}><span style={S.proto}>{s.protocolo}</span></td><td style={S.td}><div style={{fontWeight:600,color:"#d6d3cc"}}>{cn(s.clienteId)}</div></td><td style={S.td}>{s.tipo}</td><td style={S.td}><Tag label={s.estagio} color={ECOR[s.estagio]||"#5a5d66"}/></td><td style={S.td}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:13}}>R$ {fmt(s.orcamento?.valor)}</div><Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>{s.orcamento?.arquivado&&<div style={{marginTop:3}}><Tag label="Arquivado" color="#4a4d56"/></div>}</td><td style={S.td}><Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/></td><td style={S.td}><button style={S.btnSm} onClick={()=>abrirServico(s)} className="bs">Abrir</button><button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button><button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b44"}} onClick={()=>setPrintData(s)} className="bs">🖨</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Excluir este servico? Esta acao e permanente e nao pode ser desfeita.")){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button></td></tr>);
+  const renderLinha=(s)=>(<tr key={s.id} style={S.tr} className="tr"><td style={S.td}><span style={S.proto}>{s.protocolo}</span></td><td style={S.td}><div style={{fontWeight:600,color:"#d6d3cc"}}>{cn(s.clienteId)}</div></td><td style={S.td}>{s.tipo}</td><td style={S.td}><Tag label={s.estagio} color={ECOR[s.estagio]||"#5a5d66"}/></td><td style={S.td}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:13}}>R$ {fmt(s.orcamento?.valor)}</div><Tag label={s.orcamento?.status||"-"} color={s.orcamento?.status==="Fechado"?"#5a8f6e":s.orcamento?.status==="Concluído"?"#5a7aaa":"#a87840"}/>{s.orcamento?.arquivado&&<div style={{marginTop:3}}><Tag label="Arquivado" color="#4a4d56"/></div>}</td><td style={S.td}><Tag label={s.status} color={s.status==="Concluído"?"#5a8f6e":"#5a7aaa"}/></td><td style={S.td}><button style={S.btnSm} onClick={()=>abrirServico(s)} className="bs">Abrir</button><button style={{...S.btnSm,color:"#5a7aaa",borderColor:"#3b82f644"}} onClick={()=>abrirModal("servico",{...s,tipoProcesso:s.tipoProcesso||"extrajudicial",dadosJudiciais:s.dadosJudiciais||{}})} className="bs">Editar</button><button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b44"}} onClick={()=>setPrintData(s)} className="bs">🖨</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(await pedirExclusao({area:"servicos",titulo:"Excluir este serviço?",texto:"Todos os dados do serviço (diligências, pagamentos) serão apagados. Esta ação é permanente."})){await sb.from("servicos").delete().eq("id",s.id);setServicos(prev=>prev.filter(x=>x.id!==s.id));showToast("Serviço excluído com sucesso!");regLog("servicos","excluiu",(s.tipo||"Serviço")+" - "+s.protocolo,s.id);}}} className="bs">✕</button></td></tr>);
 
   const estagiosUnicos=[...new Set(servicos.map(s=>s.estagio).filter(Boolean))].sort();
 
@@ -2063,7 +2335,7 @@ const TelaServicoDetalhe=({servico,clientes,aba,setAba,atualizar,voltar,setPrint
                         <button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>{regLog("diligencias","concluiu",(servico?.protocolo||"")+": "+(d.descricao||"Diligência"),d.id);atualizar({diligencias:(servico.diligencias||[]).map(x=>x.id===d.id?{...x,status:"Concluída",dataConclusao:new Date().toISOString().slice(0,10)}:x)});}} className="bs">✓ Concluir</button>
                       </>}
                       <button style={S.btnSm} onClick={()=>setModalDilig2({...d})} className="bs">Editar</button>
-                      <button style={{...S.btnSm,...S.btnDang}} onClick={()=>{if(!window.confirm("Excluir esta diligência?"))return;atualizar({diligencias:(servico.diligencias||[]).filter(x=>x.id!==d.id)});}} className="bs">✕</button>
+                      <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!(await pedirExclusao({area:["servicos","diligencias_all"],titulo:"Excluir esta diligência?"})))return;atualizar({diligencias:(servico.diligencias||[]).filter(x=>x.id!==d.id)});}} className="bs">✕</button>
                     </div>
                   </div>
                 </div>
@@ -2118,7 +2390,7 @@ const TelaServicoDetalhe=({servico,clientes,aba,setAba,atualizar,voltar,setPrint
                   <input type="checkbox" id="chkParc" checked={!!novaPag.parcelado} onChange={e=>setNovaPag(p=>({...p,parcelado:e.target.checked}))} style={{width:14,height:14,cursor:"pointer"}}/>
                   <label htmlFor="chkParc" style={{fontSize:11,color:"#d6d3cc",cursor:"pointer"}}>Parcelado</label>
                   {novaPag.parcelado&&<select style={{...S.selectSm,width:80}} value={novaPag.totalParcelas} onChange={e=>setNovaPag(p=>({...p,totalParcelas:Number(e.target.value)}))}>
-                    {[2,3,4,5,6,7,8,9,10,11,12].map(n=><option key={n} value={n}>{n}x</option>)}
+                    {Array.from({length:23},(_,i)=>i+2).map(n=><option key={n} value={n}>{n}x</option>)}
                   </select>}
                   {novaPag.parcelado&&<span style={{fontSize:11,color:"#5a8f6e"}}>= R$ {(Number(novaPag.valor||0)/Number(novaPag.totalParcelas||1)).toFixed(2)}/parc.</span>}
                 </div>
@@ -2128,7 +2400,7 @@ const TelaServicoDetalhe=({servico,clientes,aba,setAba,atualizar,voltar,setPrint
     title={p.notaFiscal?"NF emitida":"NF não emitida"}
     onChange={()=>atualizar({pagamentos:(servico.pagamentos||[]).map(x=>x.id===p.id?{...x,notaFiscal:!x.notaFiscal}:x)})}
     style={{cursor:"pointer",accentColor:"#b8965a",width:14,height:14}}/>
-</td><td style={S.td}>{(()=>{if(p.status!=="pago")return(<button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>{if(!window.confirm("Confirmar recebimento deste pagamento?"))return;atualizar({pagamentos:(servico.pagamentos||[]).map(x=>x.id===p.id?{...x,status:"pago",dataPagamento:td()}:x)});}} className="bs">✓ Pago</button>);return null;})()}<button style={{...S.btnSm,...S.btnDang}} onClick={()=>{if(!window.confirm("Excluir este pagamento? Esta acao e permanente.")) return;atualizar({pagamentos:(servico.pagamentos||[]).filter(x=>x.id!==p.id)})}} className="bs">✕</button><button style={S.btnSm} onClick={()=>setEditPag({...p})} className="bs">Ed</button><button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>gerarReciboServico(p,cliente,servico)} className="bs">Recibo</button>
+</td><td style={S.td}>{(()=>{if(p.status!=="pago")return(<button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>{if(!window.confirm("Confirmar recebimento deste pagamento?"))return;atualizar({pagamentos:(servico.pagamentos||[]).map(x=>x.id===p.id?{...x,status:"pago",dataPagamento:td()}:x)});}} className="bs">✓ Pago</button>);return null;})()}<button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!(await pedirExclusao({area:["servicos","financeiro"],titulo:"Excluir este pagamento?"}))) return;atualizar({pagamentos:(servico.pagamentos||[]).filter(x=>x.id!==p.id)})}} className="bs">✕</button><button style={S.btnSm} onClick={()=>setEditPag({...p})} className="bs">Ed</button><button style={{...S.btnSm,color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>gerarReciboServico(p,cliente,servico)} className="bs">Recibo</button>
 {p.status!=="pago"&&<button style={{...S.btnSm,color:"#25d366",borderColor:"rgba(37,211,102,0.3)"}}
   onClick={()=>{
     const tel=(cliente?.whatsapp||cliente?.telefone||"").replace(/\D/g,"");
@@ -3106,7 +3378,7 @@ const TelaProcessoDetalhe=({servico,aba,setAba,atualizar,voltar,cn})=>{
         <div style={S.card}><div style={S.cardTitle}>Resumo</div><InfoRow l="Tipo" v={servico.tipo}/><InfoRow l="Protocolo" v={servico.protocolo}/><InfoRow l="Abertura" v={(servico.created_at||"").slice(0,10)}/><InfoRow l="Estágio" v={servico.estagio}/><div style={{marginTop:12}}><FL l="Progresso"/><div style={{height:6,background:"#2a2d36",borderRadius:999,overflow:"hidden",marginBottom:4}}><div style={{width:Math.round(((servico.estagios||[]).filter(e=>e.concluido).length/Math.max((servico.estagios||[]).length,1))*100)+"%",height:"100%",background:"linear-gradient(90deg,#5a8f6e,#4a7a5e)",borderRadius:999}}/></div><span style={{fontSize:11,color:"#5a5d66"}}>{(servico.estagios||[]).filter(e=>e.concluido).length} de {(servico.estagios||[]).length} etapas</span></div></div>
       </div>}
       {aba==="diligencias"&&<div><div style={{display:"flex",justifyContent:"flex-end",marginBottom:14}}><button style={S.btnPrimary} onClick={()=>setModalDilig({status:"Pendente",prazo:""})} className="bp">+ Nova Diligência</button></div>
-        {grupos.map(g=>g.items.length>0&&<div key={g.l} style={{marginBottom:14}}><div style={{fontSize:11,fontWeight:800,color:g.c,textTransform:"uppercase",letterSpacing:"0.8px",marginBottom:8}}>{g.l}</div>{g.items.map(d=>{const dias=d.prazo?dd(d.prazo):99;const venc=dias<0&&d.status!=="Concluída";return(<div key={d.id} style={{...S.card,borderLeft:"3px solid "+g.c,marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div style={{flex:1}}><div style={{fontWeight:600,color:"#d6d3cc",fontSize:13,textDecoration:d.status==="Concluída"?"line-through":"none"}}>{d.descricao}</div><div style={{display:"flex",gap:10,marginTop:4,flexWrap:"wrap"}}>{d.orgao&&<span style={{fontSize:11,color:"#5a5d66"}}>📍 {d.orgao}</span>}{d.ref&&<span style={{fontSize:11,color:"#5a5d66"}}>🔖 {d.ref}</span>}{d.responsavel&&<span style={{fontSize:11,color:"#5a5d66"}}>👤 {d.responsavel}</span>}{d.dataCriacao&&<span style={{fontSize:10,color:"#3a3d46"}}>Criada em {new Date(d.dataCriacao).toLocaleDateString("pt-BR")}</span>}{d.prazo&&<span style={{fontSize:11,color:venc?"#b46464":dias<=1?"#a87840":"#5a5d66",fontWeight:venc||dias<=1?700:400}}>📅 {d.prazo}{d.status!=="Concluída"&&` (${venc?`venc.${Math.abs(dias)}d`:dias===0?"hoje":dias===1?"amanhã":`${dias}d`})`}</span>}<Tag label={d.status==="Concluída"&&d.dataConclusao?"Concluída em "+d.dataConclusao.split("-").reverse().join("/"):d.status} color={d.status==="Concluída"?"#5a8f6e":d.status==="Em andamento"?"#5a7aaa":d.status==="Aguardando Órgão"?"#7a6aaa":"#a87840"}/></div></div><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{d.status!=="Concluída"&&<><button style={S.btnSm} onClick={()=>{atualizar({diligencias:(servico.diligencias||[]).map(x=>x.id===d.id?{...x,status:"Em andamento"}:x)});}} className="bs">Em and.</button><button style={{...S.btnSm,background:"#22c55e22",color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>{atualizar({diligencias:(servico.diligencias||[]).map(x=>x.id===d.id?{...x,status:"Concluída",dataConclusao:new Date().toISOString().slice(0,10)}:x)});}} className="bs">✓</button></>}<button style={S.btnSm} onClick={()=>setModalDilig({...d})} className="bs">Ed.</button><button style={{...S.btnSm,...S.btnDang}} onClick={()=>{if(!window.confirm("Excluir esta diligência?"))return;atualizar({diligencias:(servico.diligencias||[]).filter(x=>x.id!==d.id)});}} className="bs">✕</button></div></div></div>);})}</div>)}
+        {grupos.map(g=>g.items.length>0&&<div key={g.l} style={{marginBottom:14}}><div style={{fontSize:11,fontWeight:800,color:g.c,textTransform:"uppercase",letterSpacing:"0.8px",marginBottom:8}}>{g.l}</div>{g.items.map(d=>{const dias=d.prazo?dd(d.prazo):99;const venc=dias<0&&d.status!=="Concluída";return(<div key={d.id} style={{...S.card,borderLeft:"3px solid "+g.c,marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div style={{flex:1}}><div style={{fontWeight:600,color:"#d6d3cc",fontSize:13,textDecoration:d.status==="Concluída"?"line-through":"none"}}>{d.descricao}</div><div style={{display:"flex",gap:10,marginTop:4,flexWrap:"wrap"}}>{d.orgao&&<span style={{fontSize:11,color:"#5a5d66"}}>📍 {d.orgao}</span>}{d.ref&&<span style={{fontSize:11,color:"#5a5d66"}}>🔖 {d.ref}</span>}{d.responsavel&&<span style={{fontSize:11,color:"#5a5d66"}}>👤 {d.responsavel}</span>}{d.dataCriacao&&<span style={{fontSize:10,color:"#3a3d46"}}>Criada em {new Date(d.dataCriacao).toLocaleDateString("pt-BR")}</span>}{d.prazo&&<span style={{fontSize:11,color:venc?"#b46464":dias<=1?"#a87840":"#5a5d66",fontWeight:venc||dias<=1?700:400}}>📅 {d.prazo}{d.status!=="Concluída"&&` (${venc?`venc.${Math.abs(dias)}d`:dias===0?"hoje":dias===1?"amanhã":`${dias}d`})`}</span>}<Tag label={d.status==="Concluída"&&d.dataConclusao?"Concluída em "+d.dataConclusao.split("-").reverse().join("/"):d.status} color={d.status==="Concluída"?"#5a8f6e":d.status==="Em andamento"?"#5a7aaa":d.status==="Aguardando Órgão"?"#7a6aaa":"#a87840"}/></div></div><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{d.status!=="Concluída"&&<><button style={S.btnSm} onClick={()=>{atualizar({diligencias:(servico.diligencias||[]).map(x=>x.id===d.id?{...x,status:"Em andamento"}:x)});}} className="bs">Em and.</button><button style={{...S.btnSm,background:"#22c55e22",color:"#5a8f6e",borderColor:"#22c55e44"}} onClick={()=>{atualizar({diligencias:(servico.diligencias||[]).map(x=>x.id===d.id?{...x,status:"Concluída",dataConclusao:new Date().toISOString().slice(0,10)}:x)});}} className="bs">✓</button></>}<button style={S.btnSm} onClick={()=>setModalDilig({...d})} className="bs">Ed.</button><button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!(await pedirExclusao({area:["servicos","diligencias_all"],titulo:"Excluir esta diligência?"})))return;atualizar({diligencias:(servico.diligencias||[]).filter(x=>x.id!==d.id)});}} className="bs">✕</button></div></div></div>);})}</div>)}
         {(servico.diligencias||[]).length===0&&<div style={S.empty}>Nenhuma diligência registrada.</div>}
       </div>}
     </div>
@@ -3373,7 +3645,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
       setModalRecorr({tipo:"delete",evento:ev});
       return;
     }
-    if(!window.confirm("Excluir este agendamento?"))return;
+    if(!(await pedirExclusao({area:"agenda",titulo:"Excluir este agendamento?"})))return;
     await sb.from("agenda").delete().eq("id",id);regLog("agenda","excluiu","Evento",id);
     setAgenda(prev=>prev.filter(a=>a.id!==id));
     showToast("Agendamento excluído com sucesso!");load2();
@@ -3381,6 +3653,7 @@ const TelaAgenda=({agenda,setAgenda,clientes,servicos,cn,sb,showToast,load2})=>{
 
   const confirmarExclusaoRecorr=async()=>{
     const{evento}=modalRecorr;
+    if(!(await pedirExclusao({area:"agenda",titulo:"Excluir evento(s) da agenda?",texto:"Esta ação é permanente."})))return;
     const rid=evento.recorrencia_id;
     const rOrdem=evento.recorrencia_ordem||0;
     try{
@@ -3675,7 +3948,7 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
                   <td style={S.td}>
                     <button style={S.btnSm} onClick={()=>abrirModal("rec",{...r})} className="bs">Ed</button>
                     <button style={S.btnSm} onClick={()=>setReciboData(r)} className="bs">Recibo</button>
-                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este recebimento? Esta acao e permanente."))return;await sb.from("recebimentos").delete().eq("id",r.id);setRecebimentos(prev=>prev.filter(x=>x.id!==r.id));showToast("Recebimento excluído com sucesso!");regLog("recebimentos","excluiu",r.descricao,r.id);}} className="bs">Excluir</button>
+                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!(await pedirExclusao({area:"financeiro",titulo:"Excluir este recebimento?"})))return;await sb.from("recebimentos").delete().eq("id",r.id);setRecebimentos(prev=>prev.filter(x=>x.id!==r.id));showToast("Recebimento excluído com sucesso!");regLog("recebimentos","excluiu",r.descricao,r.id);}} className="bs">Excluir</button>
                   </td>
                 </tr>
               ))}</tbody>
@@ -3697,7 +3970,7 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
                   <td style={S.td}><span style={{fontWeight:700,color:"#b46464"}}>R$ {fmt(p.valor)}</span></td>
                   <td style={S.td}>
                     <button style={S.btnSm} onClick={()=>abrirModal("pag",{...p})} className="bs">Ed</button>
-                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!window.confirm("Excluir este pagamento? Esta acao e permanente."))return;await sb.from("pagamentos").delete().eq("id",p.id);setPagamentos(prev=>prev.filter(x=>x.id!==p.id));showToast("Pagamento excluído com sucesso!");regLog("pagamentos","excluiu",p.descricao,p.id);}} className="bs">Excluir</button>
+                    <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(!(await pedirExclusao({area:"financeiro",titulo:"Excluir este pagamento?"})))return;await sb.from("pagamentos").delete().eq("id",p.id);setPagamentos(prev=>prev.filter(x=>x.id!==p.id));showToast("Pagamento excluído com sucesso!");regLog("pagamentos","excluiu",p.descricao,p.id);}} className="bs">Excluir</button>
                   </td>
                 </tr>
               ))}</tbody>
@@ -3893,7 +4166,7 @@ const TelaFinanceiro=({aba,setAba,recebimentos,pagamentos,setRecebimentos,setPag
           };
 
           const excluirColab=async(id)=>{
-            if(!window.confirm("Excluir este colaborador? Pagamentos já vinculados a ele permanecerão no histórico, apenas sem o vínculo."))return;
+            if(!(await pedirExclusao({area:["financeiro","custos"],titulo:"Excluir este colaborador?",texto:"Pagamentos já vinculados a ele permanecem no histórico, apenas sem o vínculo."})))return;
             const{error:errDelColab}=await sb.from("colaboradores").delete().eq("id",id);
             if(errDelColab){showToast("Erro ao excluir: "+errDelColab.message,"erro");return;}
             regLog("colaboradores","excluiu","Colaborador",id);
@@ -5225,7 +5498,7 @@ const TelaCaptacao=({leads,setLeads,atualizarLead,showToast,sb})=>{
                 <td style={S.td}>
                   <button style={S.btnSm} onClick={()=>setModal({...l})} className="bs">Editar</button>
                   {l.telefone&&<a href={"https://wa.me/55"+l.telefone.replace(/\D/g,"")} target="_blank" rel="noopener noreferrer" style={{...S.btnSm,background:"#25d36622",color:"#25d366",borderColor:"#25d36644",borderRadius:6,padding:"4px 10px",fontSize:11,textDecoration:"none",display:"inline-block",marginRight:4}}>WA</a>}
-                  <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(window.confirm("Confirmar exclusao? Esta acao e permanente.")){await sb.from("leads").delete().eq("id",l.id);setLeads(prev=>prev.filter(x=>x.id!==l.id));showToast("Lead excluído com sucesso!");regLog("leads","excluiu",l.nome||"Lead",l.id);}}} className="bs">Excluir</button>
+                  <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{if(await pedirExclusao({area:"captacao",titulo:"Excluir este lead?"})){await sb.from("leads").delete().eq("id",l.id);setLeads(prev=>prev.filter(x=>x.id!==l.id));showToast("Lead excluído com sucesso!");regLog("leads","excluiu",l.nome||"Lead",l.id);}}} className="bs">Excluir</button>
                 </td>
               </tr>
             ))}</tbody>
@@ -6071,8 +6344,8 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                 <div key={o.id} style={{marginBottom:14,paddingBottom:14,borderBottom:"1px solid #0f1f35"}}>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
                     <div style={{fontWeight:600,color:"#d6d3cc"}}>{o.nome}</div>
-                    <button style={{...S.btnSm,...S.btnDang}} onClick={() => {
-                      if(window.confirm("Excluir '" + o.nome + "'? Esta acao e permanente."))
+                    <button style={{...S.btnSm,...S.btnDang}} onClick={async () => {
+                      if(await pedirExclusao({area:"custos",titulo:"Excluir '" + o.nome + "'?"}))
                         setOutros(p => p.filter(x => x.id !== o.id));
                     }} className="bs">Excluir</button>
                   </div>
@@ -6130,8 +6403,8 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                           onClick={() => setFuncRP(f)} className="bs">Recibos</button>
                         <button style={{...S.btnSm,color:"#a87840",borderColor:"#f59e0b33"}}
                           onClick={() => atualizarSM(f)} className="bs">Atualizar SM</button>
-                        <button style={{...S.btnSm,...S.btnDang}} onClick={() => {
-                          if(window.confirm("Excluir " + f.nome + "? Esta acao e permanente."))
+                        <button style={{...S.btnSm,...S.btnDang}} onClick={async () => {
+                          if(await pedirExclusao({area:"custos",titulo:"Excluir " + f.nome + "?"}))
                             setFuncs(p => p.filter(x => x.id !== f.id));
                         }} className="bs">Excluir</button>
                       </div>
@@ -6370,8 +6643,8 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
                             </div>
                             <div style={{display:"flex",gap:6,flexShrink:0}}>
                               <button style={S.btnSm} onClick={()=>reimprimirCronogramaArquivado(reg,modalFerias.func)} className="bs">Reimprimir</button>
-                              <button style={{...S.btnSm,...S.btnDang}} onClick={()=>{
-                                if(!window.confirm("Excluir este cronograma arquivado? Isso nao afeta lancamentos ja feitos no Financeiro.")) return;
+                              <button style={{...S.btnSm,...S.btnDang}} onClick={async()=>{
+                                if(!(await pedirExclusao({area:"custos",titulo:"Excluir este cronograma arquivado?",texto:"Isso não afeta lançamentos já feitos no Financeiro."}))) return;
                                 setFuncs(prev=>prev.map(x=>x.id===modalFerias.func.id?{...x,cronogramasFerias:(x.cronogramasFerias||[]).filter(r=>r.id!==reg.id)}:x));
                                 setModalFerias(m=>m?{...m,func:{...m.func,cronogramasFerias:(m.func.cronogramasFerias||[]).filter(r=>r.id!==reg.id)}}:m);
                               }} className="bs">Excluir</button>
@@ -6452,6 +6725,142 @@ const TelaCustos = ({showToast, custos, setCustos, sb, colaboradores}) => {
 };
 
 
+const _clonePerfis = (m) => JSON.parse(JSON.stringify(m));
+const PainelPerfis = ({usuarios}) => {
+  const [perfis,setPerfis] = useState(()=>_clonePerfis(segPerfis()));
+  const [sel,setSel] = useState("gerente");
+  const [sujo,setSujo] = useState(false);
+  const [novo,setNovo] = useState("");
+  const [salvando,setSalvando] = useState(false);
+  const p = perfis[sel] || perfis.admin;
+  const fixo = sel==="admin";
+  const alt = (area,acao,val) => {
+    if(fixo) return;
+    setPerfis(prev=>{
+      const c = _clonePerfis(prev);
+      const x = c[sel].perms[area];
+      x[acao] = val;
+      if(acao==="ver" && !val){ x.criar=false; x.editar=false; x.excluir=false; }
+      if(acao!=="ver" && val){ x.ver=true; }
+      return c;
+    });
+    setSujo(true);
+  };
+  const criar = () => {
+    const nome = novo.trim();
+    if(!nome) return;
+    const k = "p"+Date.now().toString(36);
+    setPerfis(prev=>{
+      const c = _clonePerfis(prev);
+      c[k] = {nome,perms:_permsDe(a=>_perm(a!=="financeiro"&&a!=="relatorios"&&a!=="usuarios"&&a!=="custos",0,0,0))};
+      return c;
+    });
+    setSel(k); setNovo(""); setSujo(true);
+  };
+  const emUso = (k) => (usuarios||[]).filter(u=>u.perfil===k).length;
+  const removerPerfil = async () => {
+    if(fixo || DEFAULT_PERFIS[sel]) return;
+    if(emUso(sel)>0){ _segAvisar("Há usuários neste perfil. Mude o perfil deles antes de excluir."); return; }
+    const ok = await pedirExclusao({area:"usuarios",titulo:"Excluir o perfil "+p.nome+"?"});
+    if(!ok) return;
+    setPerfis(prev=>{ const c=_clonePerfis(prev); delete c[sel]; return c; });
+    setSel("gerente"); setSujo(true);
+  };
+  const salvar = async () => {
+    if(salvando) return;
+    setSalvando(true);
+    const out = {};
+    Object.keys(perfis).forEach(k=>{ if(k!=="admin") out[k]={nome:perfis[k].nome,perms:perfis[k].perms}; });
+    const {error} = await sb.from("configuracoes").upsert({id:"permissoes_perfis",dados:{perfis:out},updated_at:new Date().toISOString()});
+    setSalvando(false);
+    if(error){ _segAvisar("Não foi possível salvar: "+error.message); return; }
+    _seg.perfis = mesclarPerfis({perfis:out});
+    setSujo(false);
+    if(_seg.refresh) _seg.refresh();
+    if(_seg.toast) _seg.toast("Permissões salvas com sucesso!");
+    regLog("usuarios","editou","Permissões dos perfis");
+  };
+  const cols = [["ver","Ver"],["criar","Criar"],["editar","Editar"],["excluir","Excluir"]];
+  return (
+    <div style={S.body}>
+      <div style={{...S.card,marginBottom:14}}>
+        <div style={{fontSize:13,color:"#8a8782",lineHeight:1.7}}>Defina o que cada perfil pode <strong style={{color:"#d6d3cc"}}>ver, criar, editar e excluir</strong> em cada área. O perfil de cada pessoa é escolhido em <strong style={{color:"#d6d3cc"}}>Usuários → Editar perfil</strong>. O Administrador tem acesso total e não pode ser alterado.</div>
+      </div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
+        {Object.keys(perfis).map(k=>(
+          <button key={k} onClick={()=>setSel(k)} data-perfil={k} style={{...S.btnSm,padding:"8px 14px",borderColor:sel===k?"#b8965a":"#2a2d3e",color:sel===k?"#b8965a":"#8a8782"}} className="bs">{perfis[k].nome}{k==="admin"?" 🔒":""} · {emUso(k)}</button>
+        ))}
+      </div>
+      <div style={{...S.card,marginBottom:14}}>
+        {!fixo&&<div style={{marginBottom:12}}><FL l="Nome do perfil"/><input style={S.fi} value={p.nome} onChange={e=>{const v=e.target.value;setPerfis(prev=>{const c=_clonePerfis(prev);c[sel].nome=v;return c;});setSujo(true);}}/></div>}
+        <div style={{overflowX:"auto"}}>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+            <thead><tr><th style={{...S.th,textAlign:"left"}}>Área</th>{cols.map(c=><th key={c[0]} style={{...S.th,textAlign:"center"}}>{c[1]}</th>)}</tr></thead>
+            <tbody>
+              {AREAS.map(a=>(
+                <tr key={a.k} style={S.tr}>
+                  <td style={{...S.td,color:"#d6d3cc"}}>{a.l}{a.s?" 🔶":""}</td>
+                  {cols.map(c=>(
+                    <td key={c[0]} style={{...S.td,textAlign:"center"}}>
+                      <input type="checkbox" disabled={fixo} checked={!!(p.perms[a.k]&&p.perms[a.k][c[0]])} onChange={e=>alt(a.k,c[0],e.target.checked)} data-area={a.k} data-acao={c[0]} style={{width:18,height:18,cursor:fixo?"not-allowed":"pointer"}}/>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{fontSize:11,color:"#5a5d66",marginTop:10}}>🔶 Área sensível (valores, equipe ou dados financeiros).</div>
+      </div>
+      <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+        <button style={{...S.btnPrimary,opacity:sujo?1:0.5}} disabled={!sujo||salvando} onClick={salvar} className="bp" data-seg="salvar-perfis">{salvando?"Salvando...":"Salvar permissões"}</button>
+        {!fixo&&!DEFAULT_PERFIS[sel]&&<button style={{...S.btnSm,...S.btnDang}} onClick={removerPerfil} className="bs">Excluir este perfil</button>}
+        <div style={{display:"flex",gap:8,marginLeft:"auto"}}>
+          <input style={{...S.fi,width:180}} placeholder="Nome do novo perfil" value={novo} onChange={e=>setNovo(e.target.value)} data-seg="novo-perfil"/>
+          <button style={S.btnSm} onClick={criar} className="bs" data-seg="criar-perfil">+ Novo perfil</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+const PainelSeguranca = () => {
+  const [ativa,setAtiva] = useState(null);
+  const [senha,setSenha] = useState("");
+  const [msg,setMsg] = useState("");
+  const [ocupado,setOcupado] = useState(false);
+  const ler = async () => { setAtiva(await segTravaAtiva()); };
+  useEffect(()=>{ ler(); },[]);
+  const alternar = async () => {
+    if(ocupado) return;
+    if(!senha){ setMsg("Digite a sua senha para confirmar."); return; }
+    setOcupado(true); setMsg("");
+    const r = await segVerificarSenha(senha);
+    if(!r.ok){ setOcupado(false); setSenha(""); setMsg(r.msg||"Senha incorreta."); return; }
+    const nova = !ativa;
+    const {error} = await sbReal.from("configuracoes").upsert({id:"trava_exclusao",dados:{ativa:nova,por:_seg.email,em:new Date().toISOString()},updated_at:new Date().toISOString()});
+    setOcupado(false); setSenha("");
+    if(error){ setMsg("Não foi possível salvar: "+error.message); return; }
+    setAtiva(nova);
+    segLog(nova?"ligou":"desligou","Trava geral de exclusão "+(nova?"LIGADA":"DESLIGADA"));
+    if(_seg.toast) _seg.toast(nova?"Trava ligada: nenhuma exclusão é possível.":"Trava desligada.");
+  };
+  return (
+    <div style={S.body}>
+      <div style={{...S.card,marginBottom:14,border:ativa?"1px solid #b46464":"1px solid #2a2d3e"}}>
+        <div style={{fontSize:15,fontWeight:700,color:"#d6d3cc",marginBottom:6}}>Trava geral de exclusão</div>
+        <div style={{fontSize:13,color:"#8a8782",lineHeight:1.7,marginBottom:12}}>Com a trava <strong style={{color:"#d6d3cc"}}>ligada</strong>, ninguém consegue excluir nada no sistema, nem o Administrador, até você desligar com a sua senha. Use em caso de suspeita de invasão.</div>
+        <div style={{marginBottom:12}} data-seg="estado-trava"><Tag label={ativa===null?"Verificando...":(ativa?"🔒 LIGADA — exclusões bloqueadas":"🔓 Desligada")} color={ativa?"#b46464":"#5a8f6e"}/></div>
+        <FL l="Sua senha de login"/>
+        <input type="password" style={{...S.fi,maxWidth:320,marginBottom:8}} value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")alternar();}} data-seg="senha-trava"/>
+        {msg&&<div style={{fontSize:12,color:"#b46464",marginBottom:8}} data-seg="msg-trava">{msg}</div>}
+        <div><button style={{...S.btnSm,...(ativa?{}:S.btnDang),padding:"10px 18px"}} onClick={alternar} disabled={ativa===null||ocupado} className="bs" data-seg="alternar-trava">{ocupado?"Verificando...":(ativa?"Desligar a trava":"Ligar a trava")}</button></div>
+      </div>
+      <div style={{...S.card}}>
+        <div style={{fontSize:13,color:"#8a8782",lineHeight:1.7}}>Além da trava, toda exclusão pede confirmação e a senha de quem está logado. Após 3 senhas erradas, as exclusões ficam bloqueadas por 5 minutos. Tentativas bloqueadas aparecem na Auditoria.</div>
+      </div>
+    </div>
+  );
+};
 const TelaUsuarios=({usuarios,setUsuarios,abrirModal,session,logs=[],sb,setLogs})=>{
   const [aba,setAba]=React.useState("usuarios");
   React.useEffect(()=>{
@@ -6466,7 +6875,7 @@ const TelaUsuarios=({usuarios,setUsuarios,abrirModal,session,logs=[],sb,setLogs}
 
   const PERIODOS=[{k:"hoje",l:"Hoje"},{k:"semana",l:"Esta semana"},{k:"mes",l:"Este mês"},{k:"ano",l:"Este ano"},{k:"todos",l:"Todos"}];
   const ACOES=[{k:"todos",l:"Todas"},{k:"criou",l:"Criou"},{k:"editou",l:"Editou"},{k:"excluiu",l:"Excluiu"},{k:"concluiu",l:"Concluiu"}];
-  const TAB_LABELS={clientes:"Clientes",servicos:"Serviços",diligencias:"Diligências",agenda:"Agenda",pagamentos:"Pagamentos",recebimentos:"Recebimentos",pagamentos_processo:"Pag. Processo",colaboradores:"Colaboradores",leads:"CRM",usuarios:"Usuários",alertas:"Alertas"};
+  const TAB_LABELS={seguranca:"Segurança",clientes:"Clientes",servicos:"Serviços",diligencias:"Diligências",agenda:"Agenda",pagamentos:"Pagamentos",recebimentos:"Recebimentos",pagamentos_processo:"Pag. Processo",colaboradores:"Colaboradores",leads:"CRM",usuarios:"Usuários",alertas:"Alertas"};
 
   const filtrarPorPeriodo=(item)=>{
     const d=new Date(item.created_at);
@@ -6513,7 +6922,7 @@ const TelaUsuarios=({usuarios,setUsuarios,abrirModal,session,logs=[],sb,setLogs}
     <div style={S.tela}>
       <PageHeader title="Usuários e Permissões" sub="Gerencie o acesso, produtividade e auditoria da equipe"/>
       <div style={{display:"flex",gap:0,borderBottom:"1px solid #2a2d3e",marginBottom:16}}>
-        {[{k:"usuarios",l:"Usuários"},{k:"produtividade",l:"Produtividade"},{k:"auditoria",l:"Auditoria"}].map(t=>(
+        {[{k:"usuarios",l:"Usuários"},{k:"perfis",l:"Perfis e Permissões"},{k:"seguranca",l:"Segurança"},{k:"produtividade",l:"Produtividade"},{k:"auditoria",l:"Auditoria"}].filter(t=>_seg.perfil==="admin"||!["perfis","seguranca"].includes(t.k)).map(t=>(
           <button key={t.k} style={{padding:"10px 20px",background:"none",border:"none",borderBottom:aba===t.k?"2px solid #b8965a":"2px solid transparent",color:aba===t.k?"#d6d3cc":"#555",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit",marginBottom:-1}} onClick={()=>setAba(t.k)}>{t.l}</button>
         ))}
       </div>
@@ -6521,10 +6930,12 @@ const TelaUsuarios=({usuarios,setUsuarios,abrirModal,session,logs=[],sb,setLogs}
       {aba==="usuarios"&&<div style={S.body}>
         <div style={{...S.card,marginBottom:14,background:"#2a2d36",border:"1px solid #1e3a5f"}}><div style={{fontSize:13,color:"#8a8782",lineHeight:1.7}}>💡 <strong style={{color:"#d6d3cc"}}>Para convidar novos usuários:</strong> acesse o painel do Supabase → Authentication → Users → Invite User. Após o primeiro login, o perfil aparece aqui.</div></div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:14}}>
-          {usuarios.map(u=><div key={u.id} style={{...S.card,opacity:u.ativo!==false?1:0.5}}><div style={{display:"flex",gap:12,marginBottom:12}}><div style={{width:42,height:42,borderRadius:12,background:u.ativo!==false?"#b8965a":"#2a2d36",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,color:"#fff",flexShrink:0}}>{(u.nome||"?").split(" ").slice(0,2).map(n=>n[0]).join("").toUpperCase()}</div><div style={{flex:1}}><div style={{fontWeight:700,color:"#d6d3cc"}}>{u.nome||"Sem nome"}</div><div style={{fontSize:12,color:"#5a5d66"}}>{u.cargo||"-"}</div></div><Tag label={PERFS[u.perfil]?.l||u.perfil||"-"} color={PERFS[u.perfil]?.c||"#5a5d66"}/></div>{u.id===session.user.id&&<div style={{fontSize:11,color:"#5a8f6e",marginBottom:8}}>● Você está logado com este perfil</div>}<div style={{display:"flex",justifyContent:"flex-end",gap:4}}><button style={S.btnSm} onClick={()=>abrirModal("usuario",{...u})} className="bs">Editar perfil</button><button style={{...S.btnSm,...(u.ativo!==false?S.btnDang:{background:"#22c55e11",color:"#5a8f6e",borderColor:"#22c55e33"})}} onClick={async()=>{await sb.from("usuarios").update({ativo:u.ativo===false}).eq("id",u.id);setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,ativo:x.ativo===false}:x));}} className="bs">{u.ativo!==false?"Desativar":"Ativar"}</button></div></div>)}
+          {usuarios.map(u=><div key={u.id} style={{...S.card,opacity:u.ativo!==false?1:0.5}}><div style={{display:"flex",gap:12,marginBottom:12}}><div style={{width:42,height:42,borderRadius:12,background:u.ativo!==false?"#b8965a":"#2a2d36",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,color:"#fff",flexShrink:0}}>{(u.nome||"?").split(" ").slice(0,2).map(n=>n[0]).join("").toUpperCase()}</div><div style={{flex:1}}><div style={{fontWeight:700,color:"#d6d3cc"}}>{u.nome||"Sem nome"}</div><div style={{fontSize:12,color:"#5a5d66"}}>{u.cargo||"-"}</div></div><Tag label={perfilInfo(u.perfil).l} color={perfilInfo(u.perfil).c}/></div>{u.id===session.user.id&&<div style={{fontSize:11,color:"#5a8f6e",marginBottom:8}}>● Você está logado com este perfil</div>}<div style={{display:"flex",justifyContent:"flex-end",gap:4}}><button style={S.btnSm} onClick={()=>abrirModal("usuario",{...u})} className="bs">Editar perfil</button><button style={{...S.btnSm,...(u.ativo!==false?S.btnDang:{background:"#22c55e11",color:"#5a8f6e",borderColor:"#22c55e33"})}} onClick={async()=>{await sb.from("usuarios").update({ativo:u.ativo===false}).eq("id",u.id);setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,ativo:x.ativo===false}:x));}} className="bs">{u.ativo!==false?"Desativar":"Ativar"}</button></div></div>)}
         </div>
       </div>}
 
+      {aba==="perfis"&&_seg.perfil==="admin"&&<PainelPerfis usuarios={usuarios}/>}
+      {aba==="seguranca"&&_seg.perfil==="admin"&&<PainelSeguranca/>}
       {aba==="produtividade"&&<div style={S.body}>
         <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap",alignItems:"center"}}>
           {PERIODOS.map(p=><button key={p.k} style={{padding:"5px 14px",borderRadius:20,fontSize:11,cursor:"pointer",border:"1px solid",fontFamily:"inherit",background:filtroPeriodo===p.k?"#b8965a22":"#1a1c28",borderColor:filtroPeriodo===p.k?"#b8965a55":"#2a2d3e",color:filtroPeriodo===p.k?"#b8965a":"#555"}} onClick={()=>setFiltroPeriodo(p.k)}>{p.l}</button>)}
@@ -6535,7 +6946,7 @@ const TelaUsuarios=({usuarios,setUsuarios,abrirModal,session,logs=[],sb,setLogs}
               <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
                 <div style={{width:42,height:42,borderRadius:12,background:"#b8965a",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,color:"#fff"}}>{(u.nome||"?").split(" ").slice(0,2).map(n=>n[0]).join("").toUpperCase()}</div>
                 <div style={{flex:1}}><div style={{fontWeight:700,color:"#d6d3cc",fontSize:14}}>{u.nome||"Sem nome"}</div><div style={{fontSize:11,color:"#5a5d66"}}>{u.cargo||"-"} · {u.totalAcoes} ação(ões) no período</div></div>
-                <Tag label={PERFS[u.perfil]?.l||"-"} color={PERFS[u.perfil]?.c||"#5a5d66"}/>
+                <Tag label={perfilInfo(u.perfil).l} color={perfilInfo(u.perfil).c}/>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(140px,1fr))",gap:8}}>
                 {[
@@ -6852,7 +7263,7 @@ const ModalUsuario=({inicial,onSave,onClose})=>{
   return(<Modal title="Editar Usuário" onClose={onClose} onSave={()=>onSave(form)}>
     <FI l="Nome completo" v={form.nome||""} set={v=>setForm({...form,nome:v})}/>
     <FI l="Cargo / Função" v={form.cargo||""} set={v=>setForm({...form,cargo:v})}/>
-    <div><FL l="Perfil de acesso"/><select style={S.fi} value={form.perfil} onChange={e=>setForm({...form,perfil:e.target.value})}>{Object.entries(PERFS).map(([k,v])=><option key={k} value={k}>{v.l}</option>)}</select></div>
+    <div><FL l="Perfil de acesso"/><select style={S.fi} value={form.perfil} onChange={e=>setForm({...form,perfil:e.target.value})}>{Object.entries(segPerfis()).map(([k,v])=><option key={k} value={k}>{v.nome}</option>)}</select></div>
   </Modal>);
 };
 
