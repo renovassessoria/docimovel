@@ -284,6 +284,9 @@ const segVerificarSenha = async (senha) => {
     const c = createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"docimovel-verif"}});
     const {error} = await c.auth.signInWithPassword({email:_seg.email,password:senha});
     if(!error){ _seg.falhas = 0; return {ok:true}; }
+    if(!/invalid|credentials/i.test(String(error.message||""))){
+      return {ok:false,msg:"Não foi possível verificar a senha agora ("+(error.message||"erro")+"). Isto não conta como tentativa errada."};
+    }
     _seg.falhas++;
     if(_seg.falhas>=3){
       _seg.falhas = 0;
@@ -430,6 +433,7 @@ const SegHost = () => {
   const [senha,setSenha] = useState("");
   const [erro,setErro] = useState("");
   const [ocupado,setOcupado] = useState(false);
+  const [ver,setVer] = useState(false);
   const ref = useRef(null);
   useEffect(()=>{
     _seg.ui = {
@@ -468,7 +472,7 @@ const SegHost = () => {
       <div style={{fontSize:30,textAlign:"center",marginBottom:6}}>🔒</div>
       <div style={{fontSize:16,fontWeight:700,color:"#d6d3cc",textAlign:"center",marginBottom:8}}>Confirme com a sua senha</div>
       <div style={{fontSize:13,color:"#8a8782",textAlign:"center",lineHeight:1.6,marginBottom:14}}>{cfg.aviso?cfg.aviso+" ":""}Digite a senha de login de {_seg.email||"quem está logado"} para excluir.</div>
-      <input type="password" autoFocus value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")confirmarSenha();}} placeholder="Senha" style={{...S.fi,marginBottom:8}} data-seg="senha"/>
+      <div style={{position:"relative"}}><input type={ver?"text":"password"} autoComplete="off" autoFocus value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")confirmarSenha();}} placeholder="Senha" style={{...S.fi,marginBottom:8,paddingRight:40}} data-seg="senha"/><button type="button" onClick={()=>setVer(v=>!v)} style={{position:"absolute",right:8,top:6,background:"none",border:"none",cursor:"pointer",fontSize:16}} data-seg="olho">{ver?"🙈":"👁"}</button></div>
       {erro&&<div style={{fontSize:12,color:"#b46464",marginBottom:8}} data-seg="erro">{erro}</div>}
       <div style={{display:"flex",gap:10,marginTop:6}}>
         <button style={{...S.btnSm,flex:1,padding:"11px 0"}} onClick={()=>fechar(false)} className="bs">Cancelar</button>
@@ -5456,8 +5460,15 @@ const TelaCaptacao=({leads,setLeads,atualizarLead,showToast,sb})=>{
     return mb&&ms;
   });
   const salvar=async(form)=>{
-    if(form.id){await sb.from("leads").update(form).eq("id",form.id);setLeads(prev=>prev.map(l=>l.id===form.id?{...l,...form}:l));}
-    else{const{data}=await sb.from("leads").insert({...form,status:form.status||"Novo"}).select().single();if(data)setLeads(prev=>[data,...prev]);}
+    if(form.id){
+      const{error:eUp}=await sb.from("leads").update(form).eq("id",form.id);
+      if(eUp){showToast("Lead NAO foi salvo: "+eUp.message,"erro");return;}
+      setLeads(prev=>prev.map(l=>l.id===form.id?{...l,...form}:l));
+    }else{
+      const{data,error:eIns}=await sb.from("leads").insert({...form,status:form.status||"Novo"}).select().single();
+      if(eIns||!data){showToast("Lead NAO foi salvo: "+((eIns&&eIns.message)||"sem resposta do banco"),"erro");return;}
+      setLeads(prev=>[data,...prev]);
+    }
     setModal(null);showToast(form.id?"Lead atualizado com sucesso!":"Lead cadastrado com sucesso!");
   };
   const imprimir=()=>imprimirLeads(filtrados);
@@ -6828,6 +6839,7 @@ const PainelSeguranca = () => {
   const [senha,setSenha] = useState("");
   const [msg,setMsg] = useState("");
   const [ocupado,setOcupado] = useState(false);
+  const [ver,setVer] = useState(false);
   const ler = async () => { setAtiva(await segTravaAtiva()); };
   useEffect(()=>{ ler(); },[]);
   const alternar = async () => {
@@ -6851,7 +6863,7 @@ const PainelSeguranca = () => {
         <div style={{fontSize:13,color:"#8a8782",lineHeight:1.7,marginBottom:12}}>Com a trava <strong style={{color:"#d6d3cc"}}>ligada</strong>, ninguém consegue excluir nada no sistema, nem o Administrador, até você desligar com a sua senha. Use em caso de suspeita de invasão.</div>
         <div style={{marginBottom:12}} data-seg="estado-trava"><Tag label={ativa===null?"Verificando...":(ativa?"🔒 LIGADA — exclusões bloqueadas":"🔓 Desligada")} color={ativa?"#b46464":"#5a8f6e"}/></div>
         <FL l="Sua senha de login"/>
-        <input type="password" style={{...S.fi,maxWidth:320,marginBottom:8}} value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")alternar();}} data-seg="senha-trava"/>
+        <div style={{position:"relative",maxWidth:320}}><input type={ver?"text":"password"} autoComplete="off" style={{...S.fi,marginBottom:8,paddingRight:40}} value={senha} onChange={e=>setSenha(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")alternar();}} data-seg="senha-trava"/><button type="button" onClick={()=>setVer(v=>!v)} style={{position:"absolute",right:8,top:6,background:"none",border:"none",cursor:"pointer",fontSize:16}} data-seg="olho">{ver?"🙈":"👁"}</button></div>
         {msg&&<div style={{fontSize:12,color:"#b46464",marginBottom:8}} data-seg="msg-trava">{msg}</div>}
         <div><button style={{...S.btnSm,...(ativa?{}:S.btnDang),padding:"10px 18px"}} onClick={alternar} disabled={ativa===null||ocupado} className="bs" data-seg="alternar-trava">{ocupado?"Verificando...":(ativa?"Desligar a trava":"Ligar a trava")}</button></div>
       </div>
